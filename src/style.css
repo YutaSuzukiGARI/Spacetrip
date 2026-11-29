@@ -1764,3 +1764,134 @@ rt {
     top: 136px;
   }
 }
+
+/* ───────── 地表の探検 ───────── */
+
+.dive-hud.walking .dv-depth,
+.dive-hud.walking #dv-play,
+.dive-hud.walking #dv-skip {
+  display: none;
+}
+
+.dv-walk-btn {
+  font-weight: 800;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.dv-walkui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dv-stick {
+  position: absolute;
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 12px));
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(127, 212, 255, 0.12), rgba(10, 16, 30, 0.45));
+  border: 2px solid rgba(127, 212, 255, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dv-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff, #9fd8ff 60%, #4a8ac0);
+  box-shadow: 0 0 14px rgba(127, 212, 255, 0.7);
+}
+
+.dv-jump {
+  position: absolute;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(86px, calc(env(safe-area-inset-bottom) + 70px));
+  width: 104px;
+  height: 104px;
+  border-radius: 50% !important;
+  font-size: 18px !important;
+  font-weight: 900;
+  color: #fff;
+  background: radial-gradient(circle at 35% 30%, #ffb070, #ff7a3d 55%, #c84a1a) !important;
+  border: 3px solid rgba(255, 230, 200, 0.8) !important;
+  box-shadow: 0 6px 20px rgba(255, 120, 40, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.dv-jump:active {
+  transform: scale(0.94);
+}
+
+.dv-keys {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+}
+
+.dive-hud.walking .dv-caption {
+  bottom: max(170px, calc(env(safe-area-inset-bottom) + 160px));
+  width: min(560px, calc(100% - 32px));
+}
+
+@media (max-width: 640px) {
+  .dive-hud.walking .dv-caption {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 150px);
+  }
+
+  .dv-stick {
+    width: 116px;
+    height: 116px;
+  }
+
+  .dv-jump {
+    width: 92px;
+    height: 92px;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 60px);
+  }
+}
+
+/* 歩いているときは、字幕を上にして宇宙飛行士が見えるように */
+.dive-hud.walking .dv-caption {
+  top: 64px;
+  bottom: auto;
+}
+
+@media (max-width: 640px) {
+  .dive-hud.walking .dv-caption {
+    top: 128px;
+    bottom: auto;
+  }
+
+  .dive-hud.walking .dv-gauges {
+    top: auto;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 168px);
+    left: 12px;
+    right: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* スマホで歩くときは、計器を小さめに */
+  .dive-hud.walking .dv-gauges div:nth-child(5),
+  .dive-hud.walking .dv-gauges div:nth-child(6) {
+    display: none;
+  }
+
+  .dive-hud.walking .dv-gauges div:first-child {
+    grid-column: auto;
+  }
+}

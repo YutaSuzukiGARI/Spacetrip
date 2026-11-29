@@ -1,11 +1,16 @@
 /**
- * 金星・火星の地面。中心（着陸地点）ほど細かく、遠くほど粗い「同心円の格子」で作る。
- * 単位は km。着陸地点 (0, 0) の高さが 0 になるようにしてある。
+ * 地面のある星（地球・月・水星・金星・火星）の地表。単位は km、着陸地点 (0, 0) の高さが 0。
+ *
+ * - 近く（半径 600 m）：歩いて探検できるよう、数 m おきの細かい格子
+ * - 遠く（〜900 km）：中心ほど細かい同心円の格子で、地平線まで
+ * どちらも同じ高さの関数から作り、惑星の丸みで遠くほど下がる。
  */
 import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  ConeGeometry,
+  CylinderGeometry,
   DodecahedronGeometry,
   Group,
   InstancedMesh,
@@ -17,12 +22,18 @@ import {
 } from 'three';
 import { fbm, mulberry32, ridged } from '../scene/noise';
 
-export type TerrainKind = 'venus' | 'mars';
+export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury';
+
+/** 歩いて行ける範囲 [km] */
+export const WALK_RADIUS = 0.55;
+const NEAR_R = 0.6;
 
 function smooth(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
 }
+
+// ───────────────────────── クレーター ─────────────────────────
 
 interface Crater {
   x: number;
@@ -30,52 +41,131 @@ interface Crater {
   r: number;
 }
 
-function makeCraters(seed: number): Crater[] {
-  const rnd = mulberry32(seed);
-  const out: Crater[] = [];
-  for (let i = 0; i < 260; i++) {
-    const dist = 0.3 + Math.pow(rnd(), 1.4) * 300;
-    const a = rnd() * Math.PI * 2;
-    out.push({ x: Math.cos(a) * dist, z: Math.sin(a) * dist, r: 0.03 + Math.pow(rnd(), 3) * 3.5 });
+/** クレーターを格子に分けて、近くのものだけ調べる */
+class CraterField {
+  private cells = new Map<string, Crater[]>();
+  constructor(
+    craters: Crater[],
+    private cell: number,
+  ) {
+    for (const c of craters) {
+      const ext = c.r * 1.7;
+      for (let i = Math.floor((c.x - ext) / cell); i <= Math.floor((c.x + ext) / cell); i++) {
+        for (let j = Math.floor((c.z - ext) / cell); j <= Math.floor((c.z + ext) / cell); j++) {
+          const k = `${i},${j}`;
+          let list = this.cells.get(k);
+          if (!list) this.cells.set(k, (list = []));
+          list.push(c);
+        }
+      }
+    }
   }
-  return out;
-}
 
-const MARS_CRATERS = makeCraters(77);
-
-/** 地形の高さ [km]（曲率は含まない） */
-function rawHeight(kind: TerrainKind, x: number, z: number): number {
-  if (kind === 'venus') {
-    // 溶岩の平原＋とおくの火山（マート山のような盾状火山）＋しわ状の山地
-    // 着陸地点のまわり（半径 数百 m）は平ら。探査機も平らな場所をえらんで着陸する
-    const flat = smooth(0.04, 0.8, Math.hypot(x, z));
-    let h = 0.35 * (fbm(x / 60, 0.3, z / 60, 5, 11) - 0.5);
-    h += 0.06 * flat * (fbm(x / 4, 1.7, z / 4, 4, 12) - 0.5);
-    h += 0.0005 * (fbm(x / 0.006, 2.1, z / 0.006, 3, 13) - 0.5);
-    // 着地したときに正面（+Z）に見える位置
-    const vx = x - 55;
-    const vz = z - 160;
-    const dv = Math.hypot(vx, vz);
-    h += 5.5 * Math.exp(-Math.pow(dv / 48, 1.6)) - 0.6 * Math.exp(-Math.pow(dv / 5, 2));
-    const far = smooth(90, 220, Math.hypot(x, z));
-    h += far * 1.6 * (ridged(x / 50, 3.3, z / 50, 4, 14) - 0.3);
+  height(x: number, z: number): number {
+    const list = this.cells.get(`${Math.floor(x / this.cell)},${Math.floor(z / this.cell)}`);
+    if (!list) return 0;
+    let h = 0;
+    for (const c of list) {
+      const d = Math.hypot(x - c.x, z - c.z) / c.r;
+      if (d > 1.6) continue;
+      const depth = c.r * 0.2;
+      if (d < 1) h -= depth * (1 - d * d);
+      else h += depth * 0.25 * Math.sin(((d - 1) / 0.6) * Math.PI);
+    }
     return h;
   }
-  // 火星（ジェゼロ・クレーターの中に着陸）
-  const r = Math.hypot(x, z);
-  const flat = smooth(0.04, 0.8, r);
-  let h = -0.35 * (1 - smooth(18, 23, r)) + 0.75 * Math.exp(-Math.pow((r - 23) / 3.2, 2));
-  h += 0.5 * (fbm(x / 40, 0.5, z / 40, 5, 21) - 0.5) * smooth(15, 40, r);
-  h += 0.05 * flat * (fbm(x / 3, 1.5, z / 3, 4, 22) - 0.5);
-  h += 0.0006 * (fbm(x / 0.008, 2.5, z / 0.008, 3, 23) - 0.5);
-  for (const c of MARS_CRATERS) {
-    const d = Math.hypot(x - c.x, z - c.z) / c.r;
-    if (d > 1.6) continue;
-    const depth = c.r * 0.2;
-    if (d < 1) h -= depth * (1 - d * d);
-    else h += depth * 0.25 * Math.sin(((d - 1) / 0.6) * Math.PI);
+}
+
+/**
+ * @param big 遠くの大きなクレーターの数
+ * @param small 着陸地点のまわり（歩いて行ける所）の小さなクレーターの数
+ */
+function craterField(seed: number, big: number, small: number, maxR: number): CraterField {
+  const rnd = mulberry32(seed);
+  const out: Crater[] = [];
+  for (let i = 0; i < big; i++) {
+    const r = 0.04 + Math.pow(rnd(), 3) * maxR;
+    // 着陸地点（歩ける範囲）には大きなクレーターをかけない
+    const dist = r * 1.7 + 0.9 + Math.pow(rnd(), 1.3) * 300;
+    const a = rnd() * Math.PI * 2;
+    out.push({ x: Math.cos(a) * dist, z: Math.sin(a) * dist, r });
   }
-  return h;
+  for (let i = 0; i < small; i++) {
+    const dist = 0.045 + rnd() * 0.5;
+    const a = rnd() * Math.PI * 2;
+    out.push({ x: Math.cos(a) * dist, z: Math.sin(a) * dist, r: 0.003 + Math.pow(rnd(), 2) * 0.018 });
+  }
+  return new CraterField(out, 1);
+}
+
+const FIELDS: Partial<Record<TerrainKind, CraterField>> = {};
+function field(kind: TerrainKind): CraterField {
+  let f = FIELDS[kind];
+  if (!f) {
+    f =
+      kind === 'moon'
+        ? craterField(91, 520, 55, 4)
+        : kind === 'mercury'
+          ? craterField(92, 460, 45, 4.5)
+          : kind === 'mars'
+            ? craterField(77, 260, 18, 3.5)
+            : new CraterField([], 1);
+    FIELDS[kind] = f;
+  }
+  return f;
+}
+
+/** 地形の高さ [km]（丸みは含まない） */
+function rawHeight(kind: TerrainKind, x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  // 着陸地点のまわりは平ら。探査機も平らな場所をえらんで着陸する
+  const flat = smooth(0.04, 0.8, r);
+  switch (kind) {
+    case 'venus': {
+      // 溶岩の平原＋とおくの火山（マート山のような盾状火山）＋しわ状の山地
+      let h = 0.35 * (fbm(x / 60, 0.3, z / 60, 5, 11) - 0.5);
+      h += 0.06 * flat * (fbm(x / 4, 1.7, z / 4, 4, 12) - 0.5);
+      h += 0.0005 * (fbm(x / 0.006, 2.1, z / 0.006, 3, 13) - 0.5);
+      const dv = Math.hypot(x - 55, z - 160);
+      h += 5.5 * Math.exp(-Math.pow(dv / 48, 1.6)) - 0.6 * Math.exp(-Math.pow(dv / 5, 2));
+      h += smooth(90, 220, r) * 1.6 * (ridged(x / 50, 3.3, z / 50, 4, 14) - 0.3);
+      return h;
+    }
+    case 'mars': {
+      // ジェゼロ・クレーターの中
+      let h = -0.35 * (1 - smooth(18, 23, r)) + 0.75 * Math.exp(-Math.pow((r - 23) / 3.2, 2));
+      h += 0.5 * (fbm(x / 40, 0.5, z / 40, 5, 21) - 0.5) * smooth(15, 40, r);
+      h += 0.05 * flat * (fbm(x / 3, 1.5, z / 3, 4, 22) - 0.5);
+      h += 0.0006 * (fbm(x / 0.008, 2.5, z / 0.008, 3, 23) - 0.5);
+      return h + field(kind).height(x, z);
+    }
+    case 'moon': {
+      // アポロ17号のような谷：両側に高い山（マッシフ）
+      let h = 0.08 * flat * (fbm(x / 5, 0.5, z / 5, 4, 31) - 0.5);
+      h += 0.0004 * (fbm(x / 0.005, 1.5, z / 0.005, 3, 32) - 0.5);
+      h += 2.1 * Math.exp(-Math.pow(Math.hypot(x + 9, z - 14) / 5, 2)) + 1.8 * Math.exp(-Math.pow(Math.hypot(x - 12, z - 6) / 4.5, 2));
+      h += smooth(25, 80, r) * 1.5 * (fbm(x / 30, 2.5, z / 30, 4, 33) - 0.4);
+      return h + field(kind).height(x, z);
+    }
+    case 'mercury': {
+      let h = 0.1 * flat * (fbm(x / 6, 0.7, z / 6, 4, 41) - 0.5);
+      h += 0.0004 * (fbm(x / 0.005, 1.1, z / 0.005, 3, 42) - 0.5);
+      // しわのような長いがけ（断層のがけ）
+      const s = x * 0.8 + z * 0.6 - 9 + 1.5 * Math.sin(z / 7);
+      h += 1.2 * smooth(0, 3, s) * (1 - smooth(3, 30, s) * 0.4);
+      h += smooth(40, 120, r) * 1.2 * (fbm(x / 35, 3.1, z / 35, 4, 43) - 0.4);
+      return h + field(kind).height(x, z);
+    }
+    case 'earth': {
+      // 草原と なだらかな丘、とおくに富士山
+      let h = 0.12 * flat * (fbm(x / 6, 0.2, z / 6, 4, 51) - 0.5);
+      h += 0.0006 * (fbm(x / 0.01, 1.2, z / 0.01, 3, 52) - 0.5);
+      h += smooth(10, 40, r) * 0.6 * (fbm(x / 25, 2.2, z / 25, 5, 53) - 0.45);
+      const d = Math.hypot(x - 30, z - 78);
+      if (d < 22) h += 3.6 * Math.pow(1 - d / 22, 1.55) - 0.18 * Math.exp(-Math.pow(d / 0.5, 2));
+      return h;
+    }
+  }
 }
 
 export class TerrainHeight {
@@ -93,72 +183,182 @@ export class TerrainHeight {
   }
 }
 
-const PALETTE: Record<TerrainKind, { low: string; high: string; dark: string; rock: string }> = {
+// ───────────────────────── 見た目 ─────────────────────────
+
+interface Palette {
+  low: string;
+  high: string;
+  dark: string;
+  rock: string;
+}
+
+const PALETTE: Record<TerrainKind, Palette> = {
   venus: { low: '#4a3a2e', high: '#6c5846', dark: '#2e241c', rock: '#3a2e24' },
   mars: { low: '#a8552e', high: '#c87a4a', dark: '#5e3424', rock: '#8a5034' },
+  moon: { low: '#8a8a86', high: '#b4b2ac', dark: '#5c5c5a', rock: '#7a7874' },
+  mercury: { low: '#7c746a', high: '#a49a8c', dark: '#4e4840', rock: '#6a625a' },
+  earth: { low: '#4f7a34', high: '#7a9a46', dark: '#3a5a26', rock: '#7a756c' },
 };
 
-/** 地面のメッシュと岩をまとめたグループ */
-export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail: boolean): { group: Group; height: TerrainHeight } {
-  const height = new TerrainHeight(kind, planetRadius);
-  const rings = lowDetail ? 110 : 150;
-  const segs = lowDetail ? 128 : 200;
-  const r0 = 0.0004;
-  const rMax = 700;
-  const k = Math.pow(rMax / r0, 1 / (rings - 1));
-  const count = 1 + rings * segs;
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
+function vertexColor(kind: TerrainKind, x: number, z: number, y: number, slope: number, out: Color): void {
   const pal = PALETTE[kind];
-  const cLow = new Color(pal.low);
-  const cHigh = new Color(pal.high);
-  const cDark = new Color(pal.dark);
-  const tmp = new Color();
+  const n = fbm(x / 1.5, 4.4, z / 1.5, 3, 61);
+  const patch = fbm(x / 25, 5.5, z / 25, 3, 62);
+  out.set(pal.low).lerp(new Color(pal.high), Math.min(1, Math.max(0, n * 1.4 - 0.2)));
+  out.lerp(new Color(pal.dark), smooth(0.55, 0.75, patch) * 0.7);
+  if (kind === 'earth') {
+    // 山の斜面は土と岩、高い所は雪
+    out.lerp(new Color('#7a6a52'), smooth(0.15, 0.45, slope));
+    out.lerp(new Color('#f4f6fa'), smooth(2.4, 2.9, y + (n - 0.5) * 0.4));
+  }
+  if (kind === 'moon') out.lerp(new Color('#4e4e4e'), smooth(0.58, 0.7, fbm(x / 40, 7.7, z / 40, 3, 63)) * 0.5);
+}
 
-  const put = (i: number, x: number, z: number) => {
-    const y = height.at(x, z);
-    pos.set([x, y, z], i * 3);
-    const n = fbm(x / 1.5, 4.4, z / 1.5, 3, 31);
-    const patch = fbm(x / 25, 5.5, z / 25, 3, 32);
-    tmp.copy(cLow).lerp(cHigh, Math.min(1, Math.max(0, n * 1.4 - 0.2)));
-    tmp.lerp(cDark, smooth(0.55, 0.75, patch) * 0.7);
-    col.set([tmp.r, tmp.g, tmp.b], i * 3);
+export interface TerrainBuild {
+  group: Group;
+  height: TerrainHeight;
+  /** 表示している地面の高さ（歩くときに足をつける高さ） */
+  sample: (x: number, z: number) => number;
+  /** ぶつかる物（木・大きな岩） [x, z, 半径] */
+  obstacles: Array<[number, number, number]>;
+}
+
+export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail: boolean): TerrainBuild {
+  const height = new TerrainHeight(kind, planetRadius);
+  const group = new Group();
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  const c = new Color();
+
+  const finish = (pos: Float32Array, idx: number[]): Mesh => {
+    const col = new Float32Array(pos.length);
+    for (let i = 0; i < pos.length / 3; i++) {
+      const x = pos[i * 3];
+      const y = pos[i * 3 + 1];
+      const z = pos[i * 3 + 2];
+      const e = 0.01;
+      const slope = Math.hypot(height.at(x + e, z) - y, height.at(x, z + e) - y) / e;
+      vertexColor(kind, x, z, y, slope, c);
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.setAttribute('color', new BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new Mesh(geo, mat);
+    m.frustumCulled = false;
+    return m;
   };
 
-  put(0, 0, 0);
-  for (let ri = 0; ri < rings; ri++) {
+  // 近く：等間隔の同心円（歩ける範囲）
+  const dr = lowDetail ? 0.006 : 0.004;
+  const nRings = Math.round(NEAR_R / dr);
+  const nSegs = lowDetail ? 240 : 360;
+  const nearPos = new Float32Array((1 + nRings * nSegs) * 3);
+  nearPos.set([0, height.at(0, 0), 0], 0);
+  for (let ri = 1; ri <= nRings; ri++) {
+    const r = ri * dr;
+    for (let si = 0; si < nSegs; si++) {
+      const a = (si / nSegs) * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      nearPos.set([x, height.at(x, z), z], (1 + (ri - 1) * nSegs + si) * 3);
+    }
+  }
+  const nearIdx: number[] = [];
+  for (let si = 0; si < nSegs; si++) nearIdx.push(0, 1 + ((si + 1) % nSegs), 1 + si);
+  for (let ri = 0; ri < nRings - 1; ri++) {
+    for (let si = 0; si < nSegs; si++) {
+      const a = 1 + ri * nSegs + si;
+      const b = 1 + ri * nSegs + ((si + 1) % nSegs);
+      const cc = 1 + (ri + 1) * nSegs + si;
+      const d = 1 + (ri + 1) * nSegs + ((si + 1) % nSegs);
+      nearIdx.push(a, b, cc, b, d, cc);
+    }
+  }
+  group.add(finish(nearPos, nearIdx));
+
+  // 遠く：中心ほど細かい同心円（近くの格子と少し重ね、少しだけ下げてすき間を隠す）
+  const fRings = lowDetail ? 90 : 120;
+  const fSegs = lowDetail ? 180 : 256;
+  const r0 = NEAR_R - 0.02;
+  const k = Math.pow(900 / r0, 1 / (fRings - 1));
+  const farPos = new Float32Array(fRings * fSegs * 3);
+  for (let ri = 0; ri < fRings; ri++) {
     const r = r0 * Math.pow(k, ri);
-    for (let si = 0; si < segs; si++) {
-      const a = (si / segs) * Math.PI * 2;
-      put(1 + ri * segs + si, Math.cos(a) * r, Math.sin(a) * r);
+    const sink = ri < 3 ? 0.00008 : 0;
+    for (let si = 0; si < fSegs; si++) {
+      const a = (si / fSegs) * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      farPos.set([x, height.at(x, z) - sink, z], (ri * fSegs + si) * 3);
     }
   }
-  const idx: number[] = [];
-  for (let si = 0; si < segs; si++) idx.push(0, 1 + ((si + 1) % segs), 1 + si);
-  for (let ri = 0; ri < rings - 1; ri++) {
-    for (let si = 0; si < segs; si++) {
-      const a = 1 + ri * segs + si;
-      const b = 1 + ri * segs + ((si + 1) % segs);
-      const c = 1 + (ri + 1) * segs + si;
-      const d = 1 + (ri + 1) * segs + ((si + 1) % segs);
-      idx.push(a, b, c, b, d, c);
+  const farIdx: number[] = [];
+  for (let ri = 0; ri < fRings - 1; ri++) {
+    for (let si = 0; si < fSegs; si++) {
+      const a = ri * fSegs + si;
+      const b = ri * fSegs + ((si + 1) % fSegs);
+      const cc = (ri + 1) * fSegs + si;
+      const d = (ri + 1) * fSegs + ((si + 1) % fSegs);
+      farIdx.push(a, b, cc, b, d, cc);
     }
   }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(pos, 3));
-  geo.setAttribute('color', new BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const ground = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
-  ground.frustumCulled = false;
+  group.add(finish(farPos, farIdx));
 
-  const group = new Group();
-  group.add(ground);
+  /** 近くの格子と同じ補間で、表示どおりの高さを返す */
+  const sample = (x: number, z: number): number => {
+    const r = Math.hypot(x, z);
+    if (r >= NEAR_R - dr) return height.at(x, z);
+    let a = Math.atan2(z, x);
+    if (a < 0) a += Math.PI * 2;
+    const fs = (a / (Math.PI * 2)) * nSegs;
+    const s0 = Math.floor(fs) % nSegs;
+    const s1 = (s0 + 1) % nSegs;
+    const ts = fs - Math.floor(fs);
+    const fr = r / dr;
+    const ri = Math.floor(fr);
+    const tr = fr - ri;
+    const hAt = (ring: number, seg: number) => (ring === 0 ? nearPos[1] : nearPos[(1 + (ring - 1) * nSegs + seg) * 3 + 1]);
+    const h0 = hAt(ri, s0) + (hAt(ri, s1) - hAt(ri, s0)) * ts;
+    const h1 = hAt(ri + 1, s0) + (hAt(ri + 1, s1) - hAt(ri + 1, s0)) * ts;
+    return h0 + (h1 - h0) * tr;
+  };
 
-  // 着陸地点のまわりの岩（大きさ 10cm〜2m）
+  const obstacles: Array<[number, number, number]> = [];
+  const rnd = mulberry32(kind.length * 131);
+  const m4 = new Matrix4();
+  const q = new Quaternion();
+  const v = new Vector3();
+  const sc = new Vector3();
+
+  if (kind === 'earth') {
+    // 木（幹＋三角の葉）
+    const n = lowDetail ? 140 : 260;
+    const trunks = new InstancedMesh(new CylinderGeometry(0.00012, 0.00018, 0.0016, 6), new MeshStandardMaterial({ color: '#5a3e26', roughness: 1 }), n);
+    const leaves = new InstancedMesh(new ConeGeometry(0.0014, 0.0042, 8), new MeshStandardMaterial({ color: '#2f6a2a', roughness: 0.9 }), n);
+    for (let i = 0; i < n; i++) {
+      const dist = 0.03 + Math.pow(rnd(), 0.8) * 0.5;
+      const a = rnd() * Math.PI * 2;
+      const x = Math.cos(a) * dist;
+      const z = Math.sin(a) * dist;
+      const s = 0.7 + rnd() * 0.8;
+      const y = sample(x, z);
+      q.identity();
+      m4.compose(v.set(x, y + 0.0008 * s, z), q, sc.set(s, s, s));
+      trunks.setMatrixAt(i, m4);
+      m4.compose(v.set(x, y + 0.0035 * s, z), q, sc.set(s, s, s));
+      leaves.setMatrixAt(i, m4);
+      obstacles.push([x, z, 0.0004 * s]);
+    }
+    trunks.frustumCulled = false;
+    leaves.frustumCulled = false;
+    group.add(trunks, leaves);
+  }
+
+  // 岩（小さな石が多く、大きな岩は少ない）
   const rockGeo = new DodecahedronGeometry(1, 1);
   const p = rockGeo.attributes.position;
-  const rnd = mulberry32(kind === 'mars' ? 5 : 6);
   // 同じ頂点（面どうしで共有）には同じゆがみを与えて、すき間ができないようにする
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
@@ -168,30 +368,23 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     p.setXYZ(i, x * s, y * s * 0.65, z * s);
   }
   rockGeo.computeVertexNormals();
-  const rockCount = lowDetail ? 160 : 300;
-  const rocks = new InstancedMesh(
-    rockGeo,
-    new MeshStandardMaterial({ color: new Color(pal.rock), roughness: 1 }),
-    rockCount,
-  );
-  const m = new Matrix4();
-  const q = new Quaternion();
-  const v = new Vector3();
-  const sc = new Vector3();
+  const rockCount = kind === 'earth' ? 60 : lowDetail ? 180 : 320;
+  const rocks = new InstancedMesh(rockGeo, new MeshStandardMaterial({ color: new Color(PALETTE[kind].rock), roughness: 1 }), rockCount);
   for (let i = 0; i < rockCount; i++) {
-    const dist = 0.01 * Math.pow(0.5 / 0.01, rnd());
+    const dist = 0.01 * Math.pow(0.55 / 0.01, rnd());
     const a = rnd() * Math.PI * 2;
     const x = Math.cos(a) * dist;
     const z = Math.sin(a) * dist;
-    // 小さな石が多く、大きな岩は少ない（5cm〜80cm）
-    const size = 0.00005 * Math.pow(16, Math.pow(rnd(), 2.6)) * (kind === 'venus' ? 1.4 : 1);
-    v.set(x, height.at(x, z) + size * 0.25, z);
+    const size = 0.00005 * Math.pow(18, Math.pow(rnd(), 2.6)) * (kind === 'venus' ? 1.4 : 1);
+    v.set(x, sample(x, z) + size * 0.2, z);
     q.setFromAxisAngle(new Vector3(0, 1, 0), rnd() * Math.PI * 2);
     sc.set(size * (0.8 + rnd() * 0.6), size * (kind === 'venus' ? 0.45 : 0.8), size * (0.8 + rnd() * 0.6));
-    m.compose(v, q, sc);
-    rocks.setMatrixAt(i, m);
+    m4.compose(v, q, sc);
+    rocks.setMatrixAt(i, m4);
+    if (size > 0.0003) obstacles.push([x, z, size * 0.9]);
   }
   rocks.frustumCulled = false;
   group.add(rocks);
-  return { group, height };
+
+  return { group, height, sample, obstacles };
 }

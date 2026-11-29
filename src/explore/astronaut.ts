@@ -43,10 +43,14 @@ interface Pose {
   knee: number;
 }
 
-const POSES: Record<'dive' | 'hang' | 'stand', Pose> = {
+export type AstroState = 'dive' | 'hang' | 'stand' | 'walk' | 'air';
+
+const POSES: Record<AstroState, Pose> = {
   dive: { body: Math.PI / 2 - 0.12, shoulder: 1.75, shoulderFwd: 0.35, elbow: 0.75, hip: 0.32, hipFwd: -0.15, knee: 0.9 },
   hang: { body: 0.05, shoulder: 2.75, shoulderFwd: 0.1, elbow: 0.35, hip: 0.06, hipFwd: 0.15, knee: 0.25 },
   stand: { body: 0, shoulder: 1.3, shoulderFwd: -0.1, elbow: 0.12, hip: 0.07, hipFwd: 0, knee: 0.04 },
+  walk: { body: 0.08, shoulder: 0.25, shoulderFwd: 0, elbow: 0.35, hip: 0.05, hipFwd: 0, knee: 0.15 },
+  air: { body: 0.05, shoulder: 2.3, shoulderFwd: 0.2, elbow: 0.3, hip: 0.12, hipFwd: 0.5, knee: 1.0 },
 };
 
 function lerp(a: number, b: number, t: number): number {
@@ -166,11 +170,21 @@ export class Astronaut {
 
   /**
    * @param t 時間
-   * @param state 'dive' | 'hang' | 'stand'
+   * @param state ポーズ
+   * @param stride 歩くときの足の振り（位相 [rad] と大きさ 0–1）
    * @param wind 手足のばたつき 0–1
    * @param heat 宇宙服が熱で光る強さ 0–1
    */
-  update(dt: number, t: number, state: 'dive' | 'hang' | 'stand', chute: boolean, jet: boolean, wind: number, heat: number): void {
+  update(
+    dt: number,
+    t: number,
+    state: AstroState,
+    chute: boolean,
+    jet: boolean,
+    wind: number,
+    heat: number,
+    stride: { phase: number; amount: number } = { phase: 0, amount: 0 },
+  ): void {
     const target = POSES[state];
     const k = 1 - Math.exp(-dt * 2.5);
     for (const key of Object.keys(target) as Array<keyof Pose>) this.pose[key] = lerp(this.pose[key], target[key], k);
@@ -179,15 +193,17 @@ export class Astronaut {
     const w = (f: number, ph: number) => Math.sin(t * f + ph) * flutter;
 
     this.body.rotation.set(p.body + w(2.3, 0) * 0.05, w(1.1, 1) * 0.08, w(1.7, 2) * 0.06);
+    // 歩くときは左右の足と腕を交互にふる
+    const swing = (i: number) => Math.sin(stride.phase + (i === 0 ? 0 : Math.PI)) * stride.amount;
     this.arms.forEach((arm, i) => {
       const s = i === 0 ? -1 : 1;
-      arm.upper.rotation.set(-p.shoulderFwd + w(7.1, i) * 0.12, 0, s * (p.shoulder + w(5.3, i * 2) * 0.15));
+      arm.upper.rotation.set(-p.shoulderFwd + w(7.1, i) * 0.12 + swing(1 - i) * 0.6, 0, s * (p.shoulder + w(5.3, i * 2) * 0.15));
       arm.lower.rotation.set(-p.elbow + w(8.7, i + 3) * 0.12, 0, 0);
     });
     this.legs.forEach((leg, i) => {
       const s = i === 0 ? -1 : 1;
-      leg.upper.rotation.set(p.hipFwd + w(6.3, i + 5) * 0.1, 0, s * (p.hip + w(4.1, i) * 0.08));
-      leg.lower.rotation.set(p.knee + w(7.7, i + 7) * 0.12, 0, 0);
+      leg.upper.rotation.set(-p.hipFwd + w(6.3, i + 5) * 0.1 - swing(i) * 0.7, 0, s * (p.hip + w(4.1, i) * 0.08));
+      leg.lower.rotation.set(p.knee + w(7.7, i + 7) * 0.12 + Math.max(0, swing(i)) * 0.9, 0, 0);
     });
 
     // パラシュートはふわっと開く

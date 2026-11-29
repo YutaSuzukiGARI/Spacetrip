@@ -109,13 +109,7 @@
           <div id="dv-marks" class="dv-marks"></div>
           <div id="dv-marker" class="dv-marker"></div>
         </div>
-        <dl class="dv-gauges">
-          <div><dt>たかさ</dt><dd id="dv-alt"></dd></div>
-          <div><dt><ruby>気圧<rt>きあつ</rt></ruby></dt><dd><span id="dv-p"></span><small id="dv-p2"></small></dd></div>
-          <div><dt>おんど</dt><dd id="dv-temp"></dd></div>
-          <div><dt>はやさ</dt><dd id="dv-speed"></dd></div>
-          <div><dt>ほんとうの じかん</dt><dd id="dv-time"></dd></div>
-        </dl>
+        <dl class="dv-gauges" id="dv-gauges"></dl>
         <div id="dv-guess" class="dv-guess" hidden>もしもの せかい</div>
         <div id="dv-big" class="dv-big"></div>
         <div id="dv-caption" class="dv-caption">
@@ -127,12 +121,19 @@
           <button type="button" id="dv-skip">つぎへ ▶▶</button>
           <button type="button" id="dv-replay" aria-label="さいしょから">↺</button>
           <button type="button" id="dv-sound" aria-label="おと">🔊</button>
+          <button type="button" id="dv-walk" class="primary dv-walk-btn" hidden>🚶 あるいて たんけん</button>
+        </div>
+        <div id="dv-walkui" class="dv-walkui" hidden>
+          <div id="dv-stick" class="dv-stick" aria-label="あるく"><div id="dv-knob" class="dv-knob"></div></div>
+          <button type="button" id="dv-jump" class="dv-jump">ジャンプ</button>
+          <div class="dv-keys only-mouse">WASD・やじるしキー：あるく ／ スペース：ジャンプ ／ ドラッグ：まわりを <ruby>見<rt>み</rt></ruby>る</div>
         </div>
         <div id="dv-end" class="dv-end" hidden>
           <div class="dv-end-title">たんけん せいこう！</div>
           <div class="dv-end-buttons">
+            <button type="button" id="dv-walk2" class="primary">🚶 あるいて たんけん</button>
             <button type="button" id="dv-again">↺ もういちど</button>
-            <button type="button" id="dv-inside" class="primary">🔍 なかを のぞく</button>
+            <button type="button" id="dv-inside">🔍 なかを のぞく</button>
             <button type="button" id="dv-exit">🚀 うちゅうへ もどる</button>
           </div>
         </div>
@@ -215,6 +216,17 @@
               <dd>むきを かえる</dd>
               <dt>ホイール / スライダー</dt>
               <dd>はやさを かえる</dd>
+            </dl>
+          </section>
+          <section>
+            <h3>あるいて たんけん</h3>
+            <dl>
+              <dt>スティック / W A S D</dt>
+              <dd>あるく（<ruby>地球<rt>ちきゅう</rt></ruby>・<ruby>月<rt>つき</rt></ruby>・<ruby>水星<rt>すいせい</rt></ruby>・<ruby>金星<rt>きんせい</rt></ruby>・<ruby>火星<rt>かせい</rt></ruby>）</dd>
+              <dt>ジャンプ / スペース</dt>
+              <dd>ジャンプ！ <ruby>星<rt>ほし</rt></ruby>ごとの <ruby>重力<rt>じゅうりょく</rt></ruby>で <ruby>高<rt>たか</rt></ruby>さが かわる</dd>
+              <dt>ドラッグ・ホイール</dt>
+              <dd>まわりを <ruby>見<rt>み</rt></ruby>る・カメラの きょり</dd>
             </dl>
           </section>
           <section>

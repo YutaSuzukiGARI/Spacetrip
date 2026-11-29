@@ -9,7 +9,7 @@
  * 標準的な大気モデルをもとにした「おおよそ」の値。深い所は推定（もしもの話）。
  */
 
-export type DiveId = 'jupiter' | 'saturn' | 'venus' | 'mars';
+export type DiveId = 'jupiter' | 'saturn' | 'venus' | 'mars' | 'earth' | 'moon' | 'mercury';
 
 /** [高さ km, 気圧 bar, 温度 ℃（不明は NaN）] 高い方から順に */
 export type AtmoPoint = readonly [alt: number, bar: number, celsius: number];
@@ -79,13 +79,23 @@ export interface DiveDef {
   /** 観測地点の緯度（環やしま模様の向きに使う） */
   latitudeDeg: number;
   rings?: { innerKm: number; outerKm: number; texture: string };
-  /** 大気圏突入で空気が光る高さの範囲 [上, 下] */
-  entry: readonly [top: number, bottom: number];
+  /** 大気圏突入で空気が光る高さの範囲 [上, 下]（空気がない星は null） */
+  entry: readonly [top: number, bottom: number] | null;
+  /** 地表の重力 [m/s²] */
+  gravity: number;
+  /** 空気のこさによるブレーキ（金星は水の中のように重い） */
+  airDrag?: number;
+  /** 空に見える太陽の大きさ [度] */
+  sunSize?: number;
+  /** 空に地球が見える（月） */
+  earthInSky?: boolean;
+  /** 地表を歩くときのひとこと */
+  walkTip?: string;
   profile: readonly AtmoPoint[];
   env: readonly EnvPoint[];
   clouds: readonly CloudLayer[];
-  /** 地面（金星・火星） */
-  terrain?: { kind: 'venus' | 'mars' };
+  /** 地面（歩いて探検できる星） */
+  terrain?: { kind: 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' };
   /** 太陽のまわりの光の色（昼 / 夕方） */
   sunGlow: readonly [day: string, sunset: string];
   /** 雨・氷のつぶ（なし = null） */
@@ -101,6 +111,7 @@ const JUPITER: DiveDef = {
   atmosphereColor: '#f3dcc0',
   latitudeDeg: 6.5,
   entry: [460, 120],
+  gravity: 24.8,
   profile: [
     [300, 1e-6, NaN],
     [150, 0.001, -120],
@@ -198,6 +209,7 @@ const SATURN: DiveDef = {
   latitudeDeg: 32,
   rings: { innerKm: 74_658, outerKm: 136_775, texture: 'saturn-rings' },
   entry: [520, 150],
+  gravity: 10.4,
   profile: [
     [2000, 1e-9, NaN],
     [300, 1e-5, NaN],
@@ -291,6 +303,9 @@ const VENUS: DiveDef = {
   atmosphereColor: '#ffdca0',
   latitudeDeg: -7.5,
   entry: [130, 70],
+  gravity: 8.87,
+  airDrag: 0.16,
+  walkTip: '{空気|くうき}が とても こくて おもいので、{水|みず}の {中|なか}みたいに うごきが ゆっくりに なるよ。ジャンプも ふんわり。',
   profile: [
     [250, 1e-9, NaN],
     [130, 1e-6, NaN],
@@ -375,6 +390,10 @@ const MARS: DiveDef = {
   atmosphereColor: '#f0a070',
   latitudeDeg: 18.4,
   entry: [125, 30],
+  gravity: 3.71,
+  airDrag: 0.0002,
+  sunSize: 0.35,
+  walkTip: '{重力|じゅうりょく}は {地球|ちきゅう}の 0.38{倍|ばい}。{地球|ちきゅう}の 2.6{倍|ばい} たかく ジャンプ できるよ。{赤|あか}い すなに あしあとも のこるね。',
   profile: [
     [200, 1e-9, NaN],
     [125, 1e-7, NaN],
@@ -432,11 +451,187 @@ const MARS: DiveDef = {
   ],
 };
 
+
+const EARTH: DiveDef = {
+  id: 'earth',
+  datum: 'ground',
+  radiusKm: 6_371,
+  texture: 'earth',
+  atmosphereColor: '#7fb6ff',
+  latitudeDeg: 35.3,
+  entry: [100, 40],
+  gravity: 9.81,
+  airDrag: 0.006,
+  sunSize: 0.53,
+  walkTip: 'これが ふだんの {重力|じゅうりょく}。ジャンプの {高|たか}さを おぼえて、ほかの {星|ほし}と くらべて みよう！',
+  profile: [
+    [400, 1e-12, NaN],
+    [100, 3.2e-7, -78],
+    [80, 1e-5, -88],
+    [50, 0.0008, -2],
+    [30, 0.012, -46],
+    [20, 0.055, -56],
+    [11, 0.227, -56],
+    [5, 0.54, -17],
+    [1.5, 0.85, 5],
+    [0, 1.013, 15],
+  ],
+  env: [
+    [40000, '#000004', '#000004', '#000004', 0, 1, 0],
+    [400, '#000004', '#06102a', '#101830', 0, 1, 0],
+    [100, '#020814', '#1e3c7a', '#3a5a9a', 0.0005, 1, 0],
+    [40, '#071a44', '#5a86c8', '#8eaee0', 0.001, 1, 0],
+    [12, '#1a4a9a', '#9cc0ea', '#bcd4f0', 0.002, 1, 0],
+    [3, '#2f66c4', '#b4d0f0', '#c8dcf4', 0.006, 1, 0],
+    [2, '#7a96c0', '#dfe8f4', '#e4ecf6', 0.12, 0.9, 0],
+    [1.2, '#3a74d0', '#bcd6f2', '#c6daf2', 0.006, 1, 0],
+    [0, '#3a78d4', '#c0d8f2', '#cadcf2', 0.004, 1, 0],
+  ],
+  clouds: [
+    { top: 10, bottom: 8.6, color: '#ffffff', shade: '#c8d4e4', amount: 0.3 },
+    { top: 2.8, bottom: 1.3, color: '#ffffff', shade: '#9aa8bc', amount: 0.75 },
+  ],
+  terrain: { kind: 'earth' },
+  sunGlow: ['#fff8e8', '#ffb070'],
+  particles: null,
+  keys: [
+    {
+      t: 0, alt: 400, real: 0, speed: 7.7, pitch: 55, camDist: 7, sunElev: 50, gauge: 'うちゅう',
+      title: '{地球|ちきゅう}へ かえろう',
+      text: '{国際宇宙|こくさいうちゅう}ステーションと おなじ {高|たか}さ（400km）から、ソユーズ{宇宙船|うちゅうせん}のように {地球|ちきゅう}へ もどるよ。',
+    },
+    {
+      t: 10, alt: 100, real: 1800, speed: 7.6, pitch: 58, gauge: '{突入|とつにゅう}', big: '1,500℃',
+      title: '{大気圏|たいきけん}に {突入|とつにゅう}！',
+      text: 'まわりの {空気|くうき}が おしつぶされて、1,500℃くらいに あつくなる。{流|なが}れ{星|ぼし}と おなじように {光|ひか}って {見|み}えるんだ。',
+    },
+    { t: 16, alt: 40, real: 2100, speed: 1.2, pitch: 45 },
+    {
+      t: 22, alt: 10.5, real: 2280, speed: 0.23, pitch: 15, camDist: 14, chute: true, big: '−53℃', gauge: 'パラシュート',
+      title: 'パラシュートを ひらく',
+      text: '{高|たか}さ 10kmで パラシュートを ひらいた。ジェット{機|き}が とぶのと おなじくらいの {高|たか}さだよ。',
+    },
+    {
+      t: 32, alt: 2.2, real: 2900, speed: 0.007, pitch: 20, gauge: 'わたぐも',
+      title: 'わたぐものような {雲|くも}',
+      text: '{水|みず}の つぶで できた、ふわふわの {雲|くも}を ぬけていくよ。',
+    },
+    {
+      t: 42, alt: 0.00095, real: 3180, speed: 0.0015, pitch: 8, camDist: 6, land: true, chute: false, big: '15℃', gauge: '{着陸|ちゃくりく}',
+      title: 'ただいま、{地球|ちきゅう}！',
+      text: 'やさしい {重力|じゅうりょく}、すえる {空気|くうき}、{青|あお}い {空|そら}。とおくに {富士山|ふじさん}が {見|み}えるね。',
+    },
+    { t: 52, alt: 0.00095, real: 3300, speed: 0, pitch: 8 },
+  ],
+};
+
+const MOON: DiveDef = {
+  id: 'moon',
+  datum: 'ground',
+  radiusKm: 1_737.4,
+  texture: 'moon',
+  atmosphereColor: '#000000',
+  latitudeDeg: 20.2,
+  entry: null,
+  gravity: 1.62,
+  sunSize: 0.53,
+  earthInSky: true,
+  walkTip: '{重力|じゅうりょく}は {地球|ちきゅう}の 6ぶんの1。ジャンプすると {地球|ちきゅう}の 6{倍|ばい} たかく とべるよ！ あるくと あしあとが のこるね。',
+  profile: [
+    [200, 1e-15, NaN],
+    [0.02, 1e-15, 120],
+    [0, 1e-15, 120],
+  ],
+  env: [
+    [20000, '#000000', '#000000', '#000000', 0, 1, 0],
+    [0, '#000000', '#000000', '#000000', 0, 1, 0],
+  ],
+  clouds: [],
+  terrain: { kind: 'moon' },
+  sunGlow: ['#ffffff', '#ffffff'],
+  particles: null,
+  keys: [
+    {
+      t: 0, alt: 110, real: 0, speed: 1.63, pitch: 50, sunElev: 15, gauge: 'つきの まわり',
+      title: '{月|つき}の まわりを まわる',
+      text: 'アポロ{宇宙船|うちゅうせん}のように、{月|つき}の まわりを まわりながら {着陸|ちゃくりく}の じゅんびを するよ。{空気|くうき}が ないので、ひるでも {空|そら}は まっくら。',
+    },
+    {
+      t: 9, alt: 15, real: 3600, speed: 1.7, pitch: 45, jet: true, gauge: 'エンジン',
+      title: 'エンジン {点火|てんか}！',
+      text: '{空気|くうき}が ないので、パラシュートは つかえない。ロケットを ふかして ブレーキを かけるよ。',
+    },
+    {
+      t: 20, alt: 1.5, real: 4080, speed: 0.02, pitch: 35, gauge: '{岩|いわ}を よける',
+      title: '{岩|いわ}を よけて…',
+      text: '1969{年|ねん}、アポロ11{号|ごう}の アームストロング{船長|せんちょう}は、{大|おお}きな {岩|いわ}だらけの {場所|ばしょ}を よけて、じぶんで そうじゅうして {着陸|ちゃくりく}したんだ。',
+    },
+    {
+      t: 30, alt: 0.00095, real: 4350, speed: 0.0006, pitch: 8, camDist: 6, land: true, jet: false, gauge: '{着陸|ちゃくりく}', big: '6ぶんの1の {重力|じゅうりょく}',
+      title: '{月面|げつめん} {着陸|ちゃくりく}！',
+      text: '{空|そら}には {青|あお}い {地球|ちきゅう}。「あるいて たんけん」で ジャンプして みよう！',
+    },
+    { t: 40, alt: 0.00095, real: 4500, speed: 0, pitch: 10 },
+  ],
+};
+
+const MERCURY: DiveDef = {
+  id: 'mercury',
+  datum: 'ground',
+  radiusKm: 2_439.7,
+  texture: 'mercury',
+  atmosphereColor: '#000000',
+  latitudeDeg: 10,
+  entry: null,
+  gravity: 3.7,
+  sunSize: 1.4,
+  walkTip: '{重力|じゅうりょく}は {地球|ちきゅう}の 0.38{倍|ばい}。{空|そら}の {大|おお}きな {太陽|たいよう}を {見|み}ながら ジャンプ！',
+  profile: [
+    [3000, 1e-15, NaN],
+    [0.02, 1e-15, 430],
+    [0, 1e-15, 430],
+  ],
+  env: [
+    [20000, '#000000', '#000000', '#000000', 0, 1, 0],
+    [0, '#000000', '#000000', '#000000', 0, 1, 0],
+  ],
+  clouds: [],
+  terrain: { kind: 'mercury' },
+  sunGlow: ['#fff6e8', '#fff0d8'],
+  particles: null,
+  keys: [
+    {
+      t: 0, alt: 3000, real: 0, speed: 4, pitch: 50, sunElev: 28, gauge: 'うちゅう',
+      title: '{水星|すいせい}へ',
+      text: '{太陽|たいよう}に いちばん {近|ちか}い {星|ほし}。{太陽|たいよう}が {地球|ちきゅう}から {見|み}るより 2〜3{倍|ばい} {大|おお}きく {見|み}えるよ！',
+    },
+    {
+      t: 10, alt: 120, real: 900, speed: 3, pitch: 45, jet: true, gauge: 'ロケット',
+      title: 'ロケットで ブレーキ',
+      text: '{水星|すいせい}にも {空気|くうき}が ほとんど ない。{探査機|たんさき}メッセンジャーは 2015{年|ねん}に {水星|すいせい}に しょうとつして ミッションを おえたけど、きみは ロケットで そっと おりよう。',
+    },
+    {
+      t: 20, alt: 3, real: 1300, speed: 0.06, pitch: 35, gauge: 'がけ',
+      title: '{長|なが}い がけ',
+      text: '{水星|すいせい}が ひえて ちぢんだときに できた、なん{百|びゃく}kmも つづく がけが あるんだ。',
+    },
+    {
+      t: 30, alt: 0.00095, real: 1500, speed: 0.0008, pitch: 8, camDist: 6, land: true, jet: false, gauge: '{着陸|ちゃくりく}', big: '430℃',
+      title: '{水星|すいせい}に {着陸|ちゃくりく}！',
+      text: 'ひるは 430℃、よるは −180℃。きびしい {星|ほし}だね。「あるいて たんけん」で ジャンプして みよう！',
+    },
+    { t: 40, alt: 0.00095, real: 1600, speed: 0, pitch: 10 },
+  ],
+};
+
 export const DIVES: Readonly<Record<DiveId, DiveDef>> = {
   jupiter: JUPITER,
   saturn: SATURN,
   venus: VENUS,
   mars: MARS,
+  earth: EARTH,
+  moon: MOON,
+  mercury: MERCURY,
 };
 
 // ───────────────────────── 補間 ─────────────────────────
@@ -613,6 +808,7 @@ export function envAt(def: DiveDef, alt: number): EnvState {
 
 /** 大気圏突入で空気が光る強さ（0–1） */
 export function plasmaAt(def: DiveDef, alt: number): number {
+  if (!def.entry) return 0;
   const [top, bottom] = def.entry;
   if (alt > top || alt < bottom) return 0;
   const x = (top - alt) / (top - bottom);

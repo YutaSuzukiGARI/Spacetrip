@@ -142,7 +142,7 @@ export class Explorer {
     }
 
     this.visit = visit;
-    this.painter = createPainter(visit.scene as 'rings' | 'moon');
+    this.painter = createPainter();
     this.canvas3d.hidden = true;
     this.canvas2d.hidden = false;
     $('ex-legend').hidden = true;

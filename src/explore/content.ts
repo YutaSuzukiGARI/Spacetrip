@@ -4,7 +4,7 @@
  * 中身（層）の半径は、いまの科学で考えられているおおよその値。
  */
 
-export type SceneKind = 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon';
+export type SceneKind = 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury';
 export type ExploreMode = 'visit' | 'rings' | 'inside';
 
 export interface Step {
@@ -127,30 +127,25 @@ const RINGS: Visit = {
 const MOON: Visit = {
   scene: 'moon',
   title: '{月|つき}に おりてみよう',
-  facts: [
-    ['🌡️', 'きおん', 'ひる 120℃ ／ よる −170℃'],
-    ['⚖️', 'おもさ', '30kgの{子|こ}は 5kg'],
-    ['🌑', 'そらの いろ', 'ひるでも まっくら'],
-    ['🕐', '1{日|にち}', 'やく 30{日|にち}'],
-  ],
-  steps: [
-    {
-      title: '{月|つき}に {着陸|ちゃくりく}！',
-      text: 'はいいろの すなと {岩|いわ}の せかい。{空気|くうき}が ないので、ひるまでも {空|そら}は まっくらだよ。',
-    },
-    {
-      title: 'ふわっと ジャンプ',
-      text: '{月|つき}の ひっぱる {力|ちから}（{重力|じゅうりょく}）は {地球|ちきゅう}の 6ぶんの1。からだが かるくなって、ふわーっと たかく とべるよ。',
-    },
-    {
-      title: '{空|そら}に うかぶ {地球|ちきゅう}',
-      text: '{月|つき}からは {青|あお}い {地球|ちきゅう}が {見|み}える。{月|つき}から {見|み}た {地球|ちきゅう}は、{地球|ちきゅう}から {見|み}る {月|つき}の 4{倍|ばい}くらい {大|おお}きいんだ。',
-    },
-    {
-      title: 'きえない あしあと',
-      text: '{風|かぜ}も {雨|あめ}も ないので、1969{年|ねん}に {宇宙飛行士|うちゅうひこうし}が のこした あしあとは、いまも のこっていると かんがえられているよ。',
-    },
-  ],
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
+const EARTH: Visit = {
+  scene: 'earth',
+  title: '{地球|ちきゅう}に かえろう',
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
+const MERCURY: Visit = {
+  scene: 'mercury',
+  title: '{水星|すいせい}に おりてみよう',
+  facts: [],
+  dive: true,
+  steps: [],
 };
 
 export const EXPERIENCES: Readonly<Record<string, Experience>> = {
@@ -175,7 +170,19 @@ export const EXPERIENCES: Readonly<Record<string, Experience>> = {
       ],
     },
   },
+  mercury: {
+    visit: MERCURY,
+    inside: {
+      caption: '{水星|すいせい}は {中心|ちゅうしん}の {鉄|てつ}の コアが とても {大|おお}きい。{星|ほし}の {半径|はんけい}の 8わりも あるんだ。',
+      layers: [
+        { name: '{地殻|ちかく}', note: 'クレーターだらけの かたい かわ', color: '#8a8278', outer: 1 },
+        { name: 'マントル', note: 'うすい {岩|いわ}の {層|そう}', color: '#b07a50', outer: 0.985 },
+        { name: 'コア', note: 'とても {大|おお}きな {鉄|てつ}の かたまり', color: '#f0c050', outer: 0.83, glow: true },
+      ],
+    },
+  },
   earth: {
+    visit: EARTH,
     inside: {
       caption: 'わたしたちの {足|あし}の {下|した}は こんなふう。{地震|じしん}の ゆれかたを しらべて わかったんだ。',
       layers: [

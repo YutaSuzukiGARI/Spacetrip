@@ -50,8 +50,12 @@ describe('降下体験のデータ', () => {
       it('空の状態がとれる', () => {
         const e = envAt(def, 0);
         expect(e.skyTop).toMatch(/^#[0-9a-f]{6}$/);
-        expect(plasmaAt(def, def.entry[0] + 1)).toBe(0);
-        expect(plasmaAt(def, (def.entry[0] + def.entry[1]) / 2)).toBeGreaterThan(0.5);
+        if (def.entry) {
+          expect(plasmaAt(def, def.entry[0] + 1)).toBe(0);
+          expect(plasmaAt(def, (def.entry[0] + def.entry[1]) / 2)).toBeGreaterThan(0.5);
+        } else {
+          expect(plasmaAt(def, 10)).toBe(0);
+        }
       });
     });
   }
@@ -101,5 +105,28 @@ describe('表示の文字', () => {
     expect(speedText(47)).toBe('{秒速|びょうそく} 47 km');
     expect(speedText(0.1)).toBe('{時速|じそく} 360 km');
     expect(elapsedText(3456)).toBe('57{分|ふん}36{秒|びょう}');
+  });
+});
+
+describe('地表の重力', () => {
+  // 同じ力（初速 3.13 m/s）でジャンプしたときの高さ h = v² / 2g
+  const jump = (g: number) => (3.13 * 3.13) / (2 * g);
+
+  it('地球では約 50 cm、月では約 6 倍', () => {
+    expect(jump(DIVES.earth.gravity)).toBeCloseTo(0.5, 1);
+    expect(jump(DIVES.moon.gravity) / jump(DIVES.earth.gravity)).toBeCloseTo(6.06, 1);
+  });
+
+  it('火星と水星は地球の約 2.6 倍、金星は地球とほぼ同じ', () => {
+    expect(jump(DIVES.mars.gravity) / jump(DIVES.earth.gravity)).toBeCloseTo(2.64, 1);
+    expect(jump(DIVES.mercury.gravity) / jump(DIVES.earth.gravity)).toBeCloseTo(2.65, 1);
+    expect(DIVES.venus.gravity / DIVES.earth.gravity).toBeCloseTo(0.9, 1);
+  });
+
+  it('地面のある星はすべて歩ける', () => {
+    for (const id of ['earth', 'moon', 'mercury', 'venus', 'mars'] as const) {
+      expect(DIVES[id].terrain).toBeTruthy();
+      expect(DIVES[id].keys.some((k) => k.land)).toBe(true);
+    }
   });
 });
