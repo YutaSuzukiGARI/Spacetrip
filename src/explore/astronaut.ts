@@ -168,6 +168,15 @@ export class Astronaut {
     });
   }
 
+  /** 影を落とす部品（体・手足・ヘルメット。炎とパラシュートは除く） */
+  shadowCasters(): Mesh[] {
+    const out: Mesh[] = [];
+    this.body.traverse((o) => {
+      if (o instanceof Mesh && o !== this.flame) out.push(o);
+    });
+    return out;
+  }
+
   /**
    * @param t 時間
    * @param state ポーズ

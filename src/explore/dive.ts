@@ -27,6 +27,7 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PointLight,
+  Plane,
   Points,
   PointsMaterial,
   Quaternion,
@@ -39,6 +40,7 @@ import {
   CircleGeometry,
   RepeatWrapping,
   Vector3,
+  Vector4,
   WebGLRenderer,
   FogExp2,
 } from 'three';
@@ -51,6 +53,7 @@ import { Astronaut, type AstroState } from './astronaut';
 import { DiveAudio } from './diveAudio';
 import { atmosphereAt, diveStateAt, envAt, plasmaAt, type DiveDef, type DiveState } from './dives';
 import { WALK_RADIUS, buildTerrain } from './terrain';
+import { ShadowMesh } from 'three/examples/jsm/objects/ShadowMesh.js';
 
 const UP = new Vector3(0, 1, 0);
 /** 腰の高さ（地面から） [km] */
@@ -440,6 +443,12 @@ export class DiveScene {
   private ambient = new AmbientLight(0xffffff, 0.08);
   private flashLight = new PointLight(0xc8dcff, 0, 0, 0);
   private astronaut = new Astronaut();
+  /** 地面に落ちる宇宙飛行士の影（太陽の向きに合わせて地面に投影） */
+  private shadows: ShadowMesh[] = [];
+  private shadowPlane = new Plane(new Vector3(0, 1, 0), 0);
+  private sunPos4 = new Vector4();
+  private shadowSunI = 0;
+  private sunAz = 0.55;
   private plasma = new Mesh(new SphereGeometry(0.0034, 32, 16), plasmaMaterial());
   private streaks: LineSegments<BufferGeometry, LineBasicMaterial>;
   private streakPts: Float32Array;
@@ -506,6 +515,12 @@ export class DiveScene {
     this.sky.frustumCulled = false;
     this.scene.add(this.world);
     this.scene.add(this.astronaut.root);
+    for (const m of this.astronaut.shadowCasters()) {
+      const sh = new ShadowMesh(m);
+      sh.renderOrder = 1;
+      this.shadows.push(sh);
+      this.scene.add(sh);
+    }
     this.plasma.scale.set(1, 1.35, 1);
     this.plasma.position.y = -0.0008;
     this.plasma.renderOrder = 5;
@@ -614,6 +629,7 @@ export class DiveScene {
 
   private restart(): void {
     this.walking = false;
+    this.sunAz = 0.55;
     $('dive-hud').classList.remove('walking');
     $('dv-walkui').hidden = true;
     this.astronaut.root.rotation.y = 0;
@@ -847,7 +863,10 @@ export class DiveScene {
     const elev = (st.sunElev * Math.PI) / 180;
     const day = smooth(-3, 12, st.sunElev);
     const sunset = 1 - smooth(0, 18, st.sunElev);
-    this.sunDir.set(Math.sin(0.55) * Math.cos(elev), Math.sin(elev), Math.cos(0.55) * Math.cos(elev)).normalize();
+    // 歩くときは太陽をカメラの後ろ（左）へ回して、影が前に落ちて見えるようにする
+    const sunAzTarget = this.walking ? Math.PI + 0.6 : 0.55;
+    this.sunAz += (sunAzTarget - this.sunAz) * (1 - Math.exp(-dt * 2));
+    this.sunDir.set(Math.sin(this.sunAz) * Math.cos(elev), Math.sin(elev), Math.cos(this.sunAz) * Math.cos(elev)).normalize();
     const skyVis = Math.max(0, 1 - env.fogDensity / 0.02);
 
     // 雲の中にいるか
@@ -880,6 +899,7 @@ export class DiveScene {
     r.setClearColor(fogCol);
 
     const sunI = env.sun * day;
+    this.shadowSunI = sunI;
     this.sun.position.copy(this.sunDir).multiplyScalar(100);
     this.sun.color.set('#ffffff').lerp(new Color(env.skyHorizon), 0.35 * (1 - env.sun)).lerp(new Color('#ffb070'), sunset * 0.6);
     this.sun.intensity = 2.6 * sunI;
@@ -979,6 +999,7 @@ export class DiveScene {
       this.camera.updateProjectionMatrix();
     }
     this.camera.updateMatrixWorld();
+    this.updateShadow(st.sunElev, alt, px, pz);
     r.render(scene, this.camera);
 
     // ── 音
@@ -1230,6 +1251,34 @@ export class DiveScene {
         W.walked = 0;
         this.addFootprints(1);
       }
+    }
+  }
+
+  /**
+   * 宇宙飛行士の影を、太陽と反対側の地面に落とす。
+   * ジャンプすると影がはなれていくので、どれくらい高くとんだかが わかる。
+   */
+  private updateShadow(sunElev: number, alt: number, px: number, pz: number): void {
+    const sample = this.terrainSample;
+    const strength = sample ? Math.min(1, this.shadowSunI * 1.3) * smooth(0.5, 6, sunElev) * (1 - smooth(0.02, 0.08, alt)) : 0;
+    const show = strength > 0.02;
+    for (const sh of this.shadows) sh.visible = show;
+    if (!show || !sample) return;
+    const d = this.sunDir;
+    // 足もとの地面の高さ（宇宙飛行士の腰が原点）
+    const footY = -PELVIS;
+    let groundY = sample(px, pz) - alt;
+    // 影ができる場所（太陽の反対方向へ、高さに応じてずれる）の地面に合わせる
+    const h = Math.max(0, footY - groundY);
+    const k = h / Math.max(0.05, d.y);
+    groundY = sample(px - d.x * k, pz - d.z * k) - alt;
+    this.shadowPlane.constant = groundY + 0.00002;
+    this.sunPos4.set(d.x, d.y, d.z, 0);
+    this.astronaut.root.updateMatrixWorld(true);
+    const opacity = 0.6 * strength;
+    for (const sh of this.shadows) {
+      sh.update(this.shadowPlane, this.sunPos4);
+      (sh.material as MeshBasicMaterial).opacity = opacity;
     }
   }
 

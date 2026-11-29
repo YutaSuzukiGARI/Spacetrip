@@ -552,7 +552,7 @@ const MOON: DiveDef = {
   particles: null,
   keys: [
     {
-      t: 0, alt: 110, real: 0, speed: 1.63, pitch: 50, sunElev: 15, gauge: 'つきの まわり',
+      t: 0, alt: 110, real: 0, speed: 1.63, pitch: 50, sunElev: 22, gauge: 'つきの まわり',
       title: '{月|つき}の まわりを まわる',
       text: 'アポロ{宇宙船|うちゅうせん}のように、{月|つき}の まわりを まわりながら {着陸|ちゃくりく}の じゅんびを するよ。{空気|くうき}が ないので、ひるでも {空|そら}は まっくら。',
     },
