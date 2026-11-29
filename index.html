@@ -102,6 +102,24 @@
       <canvas id="ex-canvas"></canvas>
       <canvas id="ex-canvas3d" hidden></canvas>
       <canvas id="ex-dive" hidden></canvas>
+      <canvas id="lab-canvas" hidden></canvas>
+      <div id="lab-ui" class="lab-ui" hidden>
+        <div class="lab-animals" role="group" aria-label="いきもの">
+          <button type="button" data-animal="cat">🐱 ネコ</button>
+          <button type="button" data-animal="penguin">🐧 ペンギン</button>
+          <button type="button" data-animal="tardigrade">🔬 クマムシ</button>
+        </div>
+        <p id="lab-intro" class="lab-intro"></p>
+        <div id="lab-env" class="lab-env"></div>
+        <button type="button" id="lab-go" class="primary lab-go">🚀 <ruby>宇宙服<rt>うちゅうふく</rt></ruby>なしで おいてみる</button>
+        <div id="lab-timer" class="lab-timer"></div>
+        <ul id="lab-feed" class="lab-feed"></ul>
+        <div id="lab-result" class="lab-result" hidden></div>
+        <div class="lab-bottom">
+          <button type="button" id="lab-again">↺ じかんを もどす</button>
+          <span class="lab-note">これは「もしも」の シミュレーション。ほんとうは どうぶつを うちゅうへ つれていっては いけないよ。「じかんを もどす」で げんきな すがたに もどるよ。</span>
+        </div>
+      </div>
       <div id="dive-hud" class="dive-hud" hidden>
         <div id="dv-plasma" class="dv-plasma"></div>
         <div id="dv-heat" class="dv-heat"></div>

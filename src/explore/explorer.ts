@@ -3,6 +3,8 @@ import type { TextureFactory } from '../scene/textures';
 import { nameHtml, ruby } from '../ui/ruby';
 import { experienceFor, type ExploreMode, type Visit } from './content';
 import { Cutaway } from './cutaway';
+import { PLACES } from './creatures';
+import { Lab } from './lab';
 import { DiveScene } from './dive';
 import { DIVES, type DiveId } from './dives';
 import { createPainter, type VisitPainter } from './painter';
@@ -21,12 +23,12 @@ export interface ExploreButton {
 
 /** その天体でできる体験の一覧 */
 export function exploreButtons(id: string): ExploreButton[] {
-  const ex = experienceFor(id);
-  if (!ex) return [];
+  const ex = experienceFor(id) ?? {};
   const out: ExploreButton[] = [];
   if (ex.visit) out.push({ mode: 'visit', icon: '🧑‍🚀', label: ['jupiter', 'saturn', 'uranus', 'neptune'].includes(ex.visit.scene) ? 'とびこんでみる' : 'おりてみる' });
   if (ex.rings) out.push({ mode: 'rings', icon: '💍', label: '{環|わ}に はいる' });
   if (ex.inside) out.push({ mode: 'inside', icon: '🔍', label: 'なかを のぞく' });
+  if (PLACES[id]) out.push({ mode: 'life', icon: '🐾', label: 'いきものが いたら？' });
   return out;
 }
 
@@ -39,6 +41,7 @@ export class Explorer {
   private canvas3d = $('ex-canvas3d') as HTMLCanvasElement;
   private ctx = this.canvas2d.getContext('2d')!;
   private cutaway: Cutaway;
+  private lab: Lab;
   private dive: DiveScene;
   private canvasDive = $('ex-dive') as HTMLCanvasElement;
   private painter: VisitPainter | null = null;
@@ -54,6 +57,7 @@ export class Explorer {
 
   constructor(textures: TextureFactory) {
     this.cutaway = new Cutaway(this.canvas3d, textures);
+    this.lab = new Lab($('lab-canvas') as HTMLCanvasElement);
     this.dive = new DiveScene(this.canvasDive, textures);
     this.dive.host = {
       onInside: () => this.open(this.bodyId, 'inside'),
@@ -85,8 +89,8 @@ export class Explorer {
   }
 
   open(bodyId: string, mode: ExploreMode): void {
-    const ex = experienceFor(bodyId);
-    if (!ex) return;
+    const ex = experienceFor(bodyId) ?? {};
+    if (!exploreButtons(bodyId).some((b) => b.mode === mode)) return;
     this.bodyId = bodyId;
     this.mode = mode;
     const body = getBody(bodyId);
@@ -94,9 +98,27 @@ export class Explorer {
     this.root.dataset.mode = mode;
     this.renderTabs();
     this.dive.stop();
+    this.lab.stop();
     this.canvasDive.hidden = true;
     $('dive-hud').hidden = true;
+    $('lab-canvas').hidden = true;
+    $('lab-ui').hidden = true;
     this.root.dataset.view = mode === 'inside' ? 'inside' : 'visit';
+
+    if (mode === 'life') {
+      // もしも いきものが いたら？
+      this.root.dataset.view = 'life';
+      this.visit = null;
+      this.painter = null;
+      this.stopLoop();
+      this.cutaway.stop();
+      this.canvas2d.hidden = true;
+      this.canvas3d.hidden = true;
+      $('lab-canvas').hidden = false;
+      $('lab-ui').hidden = false;
+      this.lab.open(bodyId);
+      return;
+    }
 
     if (mode === 'inside' && ex.inside) {
       this.visit = null;
@@ -167,6 +189,7 @@ export class Explorer {
     this.stopLoop();
     this.cutaway.stop();
     this.dive.stop();
+    this.lab.stop();
     this.onClose?.();
   }
 

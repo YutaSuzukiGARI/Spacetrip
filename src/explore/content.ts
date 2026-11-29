@@ -5,7 +5,7 @@
  */
 
 export type SceneKind = 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune';
-export type ExploreMode = 'visit' | 'rings' | 'inside';
+export type ExploreMode = 'visit' | 'rings' | 'inside' | 'life';
 
 export interface Step {
   title: string;
