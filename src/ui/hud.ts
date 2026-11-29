@@ -140,11 +140,17 @@ export class Hud {
     });
 
     const hold = (el: HTMLElement, v: number) => {
-      const on = (e: Event) => {
+      const on = (e: PointerEvent) => {
         e.preventDefault();
+        e.stopPropagation();
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('on');
         app.setTouchForward(v);
       };
-      const off = () => app.setTouchForward(0);
+      const off = () => {
+        el.classList.remove('on');
+        app.setTouchForward(0);
+      };
       el.addEventListener('pointerdown', on);
       el.addEventListener('pointerup', off);
       el.addEventListener('pointerleave', off);
@@ -152,6 +158,7 @@ export class Hud {
     };
     hold($('touch-fwd'), 1);
     hold($('touch-back'), -1);
+    $('touch-stop').addEventListener('click', () => app.stopShip());
 
     $('intro-tour').addEventListener('click', () => {
       this.closeIntro();

@@ -212,7 +212,17 @@ export class App {
     this.tour = null;
   }
 
+  /** 自由飛行中にその場で止まる */
+  stopShip(): void {
+    this.freeVelocity.set(0, 0, 0);
+  }
+
   enterFree(): void {
+    if (this.mode !== 'free') {
+      // 操縦ボタンが隠れないよう、情報カードは閉じる（名前を押すとまた開ける）
+      this.hud.hideInfo();
+      this.hud.toast('🕹️ ▲ボタン（または W キー）で すすむよ。ドラッグで むきを かえよう');
+    }
     this.mode = 'free';
     this.freeFrame = chooseFrameBody(this.ship, this.positions);
     this.freeOffset.copy(this.ship).sub(this.positions.get(this.freeFrame.id)!);

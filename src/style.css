@@ -979,34 +979,6 @@ button.big {
     display: list-item;
   }
 
-  #touch-pad {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    position: absolute;
-    right: max(var(--gutter), env(safe-area-inset-right));
-    bottom: 160px;
-  }
-
-  #touch-pad button {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(8px);
-    font-size: 18px;
-    display: grid;
-    place-items: center;
-    line-height: 1;
-    touch-action: none;
-    user-select: none;
-  }
-
-  #touch-pad span {
-    font-size: 10px;
-    color: var(--muted);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1398,10 +1370,6 @@ rt {
     bottom: 170px;
   }
 
-  /* 情報カードを見ている間は、前進ボタンをかくす */
-  body:has(#info-card:not([hidden])) #touch-pad {
-    display: none;
-  }
 }
 
 /* ───────── 3D 降下体験 ───────── */
@@ -1893,5 +1861,94 @@ rt {
 
   .dive-hud.walking .dv-gauges div:first-child {
     grid-column: auto;
+  }
+}
+
+/* ───────── じぶんで そうじゅう（PC・スマホ共通） ───────── */
+
+body[data-mode='free'] #touch-pad {
+  display: grid;
+}
+
+#touch-pad {
+  position: absolute;
+  right: max(var(--gutter), env(safe-area-inset-right));
+  bottom: 96px;
+  grid-template-columns: auto;
+  justify-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  background: rgba(10, 16, 30, 0.55);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+#touch-pad button {
+  width: 86px;
+  height: 70px;
+  border-radius: 16px;
+  font-size: 22px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1.1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#touch-pad #touch-fwd {
+  height: 92px;
+  background: linear-gradient(160deg, rgba(127, 212, 255, 0.45), rgba(80, 120, 255, 0.35));
+  border-color: rgba(127, 212, 255, 0.8);
+}
+
+#touch-pad button.on {
+  transform: scale(0.95);
+  box-shadow: 0 0 18px rgba(127, 212, 255, 0.7);
+}
+
+#touch-pad span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#touch-pad .pad-hint {
+  max-width: 96px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  #touch-pad {
+    bottom: 150px;
+  }
+}
+
+@media (max-width: 640px) {
+  #touch-pad {
+    bottom: 190px;
+    padding: 8px;
+  }
+
+  #touch-pad button {
+    width: 72px;
+    height: 58px;
+  }
+
+  #touch-pad #touch-fwd {
+    height: 78px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 通知が操縦ボタンに重ならないよう上に出す */
+  #toast {
+    top: 130px;
+    bottom: auto;
   }
 }
