@@ -15,6 +15,8 @@ import { SolarSystemView } from './scene/solarSystem';
 import { createStarfield } from './scene/starfield';
 import { TextureFactory } from './scene/textures';
 import { WarpStreaks } from './scene/warpEffect';
+import { Explorer } from './explore/explorer';
+import type { ExploreMode } from './explore/content';
 import { Hud } from './ui/hud';
 import { Input } from './ui/input';
 import { Labels } from './ui/labels';
@@ -58,6 +60,7 @@ export class App {
   private labels: Labels;
   private hud: Hud;
   private input: Input;
+  private explorer: Explorer;
 
   simTimeMs = Date.now();
   timeScaleIndex = 2;
@@ -117,6 +120,8 @@ export class App {
     this.hud = new Hud(this);
     this.hud.setLoading(this.textures.done, this.textures.total);
     this.textures.onProgress = (done, total) => this.hud.setLoading(done, total);
+    this.explorer = new Explorer(this.textures);
+    this.hud.onExplore = (id, mode) => this.openExplore(id, mode);
 
     const earth = getBody('earth');
     this.orbit = { target: earth, dist: earth.radiusKm * 3.4, yaw: 0, pitch: 0.18 };
@@ -139,6 +144,16 @@ export class App {
   }
 
   // ───────────────────────── 操作 ─────────────────────────
+
+  /** 「おりてみる」などの体験画面を開く。開いている間は宇宙の描画を止める */
+  openExplore(id: string, mode: ExploreMode): void {
+    if (this.mode === 'warp') return;
+    this.explorer.open(id, mode);
+  }
+
+  get exploring(): boolean {
+    return this.explorer.isOpen;
+  }
 
   select(id: string): void {
     this.selectedId = id;
@@ -294,6 +309,7 @@ export class App {
   }
 
   private handleKey(code: string, ev: KeyboardEvent): void {
+    if (this.explorer.isOpen) return;
     const digit = /^Digit(\d)$/.exec(code) ?? /^Numpad(\d)$/.exec(code);
     if (digit) {
       const body = BODIES.find((b) => b.key === digit[1]);
@@ -394,6 +410,8 @@ export class App {
   private frame(timestamp: number): void {
     this.timer.update(timestamp);
     const dt = Math.min(0.1, this.timer.getDelta());
+    // 体験画面を見ている間は、宇宙の時間も描画も止めておく（ツアーも待つ）
+    if (this.explorer.isOpen) return;
     if (!this.paused) this.simTimeMs += dt * 1000 * TIME_SCALES[this.timeScaleIndex][0];
     computePositions(this.simTimeMs, this.positions);
 
@@ -463,6 +481,7 @@ export class App {
     if (u >= 1) {
       this.warp = null;
       this.enterOrbit(w.target);
+      this.hud.arrived(w.target);
       if (this.tour) this.tour.waitLeft = TOUR_PAUSE_S;
     }
   }
@@ -553,7 +572,7 @@ export class App {
       t.index++;
       if (t.index >= GRAND_TOUR.length) {
         this.tour = null;
-        this.hud.toast('グランドツアー完了！おつかれさまでした 🚀');
+        this.hud.toast('🎉 {太陽系|たいようけい}ツアー かんりょう！ おつかれさま！');
         return;
       }
       this.warpTo(GRAND_TOUR[t.index], true);

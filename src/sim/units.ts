@@ -11,17 +11,14 @@ function trimNumber(value: number, digits: number): string {
   });
 }
 
-/** 距離を読みやすい日本語表記にする（km / 万km / 億km / AU / 光年）。 */
+/** 距離を子どもにも読みやすい表記にする（km / 万km / 億km / 光年）。 */
 export function formatDistance(km: number): string {
   const d = Math.abs(km);
   if (!Number.isFinite(d)) return '—';
   if (d < 1) return `${trimNumber(d * 1000, 0)} m`;
   if (d < 10_000) return `${trimNumber(d, 0)} km`;
   if (d < 100_000_000) return `${trimNumber(d / 10_000, d < 100_000 ? 1 : 0)} 万km`;
-  if (d < 0.5 * LIGHT_YEAR_KM) {
-    const au = d / AU_KM;
-    return `${trimNumber(au, au < 10 ? 2 : 1)} AU`;
-  }
+  if (d < 0.5 * LIGHT_YEAR_KM) return `${trimNumber(d / 100_000_000, d < 1e9 ? 2 : 1)} 億km`;
   return `${trimNumber(d / LIGHT_YEAR_KM, 2)} 光年`;
 }
 
@@ -39,10 +36,10 @@ function formatKms(v: number): string {
 export function formatSpeed(kms: number): { main: string; sub: string } {
   const v = Math.abs(kms);
   const c = v / LIGHT_SPEED_KMS;
-  if (c >= 1) return { main: `光速 ×${trimNumber(c, c < 10 ? 1 : 0)}`, sub: formatKms(v) };
+  if (c >= 1) return { main: `ひかりの ${trimNumber(c, c < 10 ? 1 : 0)}ばい`, sub: formatKms(v) };
   const main = formatKms(v);
-  if (c >= 0.001) return { main, sub: `光速の ${trimNumber(c * 100, 1)} %` };
-  return { main, sub: `時速 ${trimNumber(v * 3600, 0)} km` };
+  if (c >= 0.001) return { main, sub: `ひかりの ${trimNumber(c * 100, 1)}%の はやさ` };
+  return { main, sub: `じそく ${trimNumber(v * 3600, 0)} km` };
 }
 
 /** 秒数を「3分12秒」のような表記にする。 */

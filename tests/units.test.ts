@@ -5,19 +5,19 @@ describe('formatDistance', () => {
   it('単位を切り替える', () => {
     expect(formatDistance(500)).toBe('500 km');
     expect(formatDistance(384_400)).toBe('38 万km');
-    expect(formatDistance(AU_KM)).toBe('1 AU');
-    expect(formatDistance(30.07 * AU_KM)).toBe('30.1 AU');
+    expect(formatDistance(AU_KM)).toBe('1.5 億km');
+    expect(formatDistance(30.07 * AU_KM)).toBe('45 億km');
   });
 });
 
 describe('formatSpeed', () => {
   it('光速の倍数を表示する', () => {
-    expect(formatSpeed(LIGHT_SPEED_KMS * 1000).main).toBe('光速 ×1,000');
+    expect(formatSpeed(LIGHT_SPEED_KMS * 1000).main).toBe('ひかりの 1,000ばい');
     expect(formatSpeed(LIGHT_SPEED_KMS * 1000).sub).toBe('3 億km/s');
-    expect(formatSpeed(LIGHT_SPEED_KMS * 2.5).main).toBe('光速 ×2.5');
+    expect(formatSpeed(LIGHT_SPEED_KMS * 2.5).main).toBe('ひかりの 2.5ばい');
     expect(formatSpeed(LIGHT_SPEED_KMS * 2.5).sub).toBe('75 万km/s');
     expect(formatSpeed(10).main).toBe('10 km/s');
-    expect(formatSpeed(LIGHT_SPEED_KMS * 0.5).sub).toBe('光速の 50 %');
+    expect(formatSpeed(LIGHT_SPEED_KMS * 0.5).sub).toBe('ひかりの 50%の はやさ');
   });
 });
 

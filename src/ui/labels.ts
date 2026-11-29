@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { BODIES, type BodyDef } from '../data/bodies';
 import { formatDistance } from '../sim/units';
+import { nameHtml } from './ruby';
 
 interface LabelEl {
   def: BodyDef;
@@ -26,12 +27,12 @@ export class Labels {
       el.className = `label kind-${def.kind}`;
       el.type = 'button';
       el.style.setProperty('--c', def.color);
-      el.setAttribute('aria-label', `${def.name}を選択（ダブルクリックでワープ）`);
+      el.setAttribute('aria-label', `${def.name}（ダブルクリックで ワープ）`);
       const dot = document.createElement('span');
       dot.className = 'dot';
       const name = document.createElement('span');
       name.className = 'name';
-      name.textContent = def.name;
+      name.innerHTML = nameHtml(def.name, def.reading);
       const dist = document.createElement('span');
       dist.className = 'ldist';
       el.append(dot, name, dist);

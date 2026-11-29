@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#03050a" />
-    <meta name="description" content="太陽系の惑星や衛星を、光速の何千倍ものスピードで旅できる 3D ブラウザアプリ。" />
-    <title>Spacetrip — 太陽系高速旅行</title>
+    <meta name="description" content="太陽系の星を、ひかりの何千ばいものはやさで旅しよう。火星や月に おりたり、木星や土星の雲にとびこんだり、星のなかをのぞいたりできる 3D アプリ。" />
+    <meta property="og:title" content="Spacetrip — うちゅう たんけん" />
+    <meta property="og:description" content="太陽系の星を ワープで たんけんしよう！" />
+    <title>Spacetrip — うちゅう たんけん</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='14' fill='%23ffc860'/%3E%3Cellipse cx='32' cy='32' rx='28' ry='9' fill='none' stroke='%237fd4ff' stroke-width='3' transform='rotate(-20 32 32)'/%3E%3C/svg%3E"
@@ -13,175 +15,187 @@
   </head>
   <body data-mode="orbit">
     <canvas id="scene" aria-label="太陽系の 3D ビュー"></canvas>
-    <div id="labels" aria-hidden="false"></div>
+    <div id="labels"></div>
     <div id="crosshair" aria-hidden="true"></div>
 
     <div id="hud">
-      <section class="panel" id="telemetry" aria-label="計器">
+      <section class="panel" id="telemetry" aria-label="けいき">
         <div class="speed">
-          <span class="t-label">速度</span>
+          <span class="t-label">はやさ</span>
           <span id="speed-main" class="speed-main">0 km/s</span>
           <span id="speed-sub" class="speed-sub"></span>
         </div>
         <dl class="t-grid">
-          <dt>基準天体</dt>
+          <dt>いまの ばしょ</dt>
           <dd id="frame-name"></dd>
-          <dt>最寄り</dt>
+          <dt>いちばん ちかい</dt>
           <dd id="nearest"></dd>
-          <dt>太陽から</dt>
+          <dt><ruby>太陽<rt>たいよう</rt></ruby>まで</dt>
           <dd id="sun-dist"></dd>
-          <dt>太陽光</dt>
+          <dt><ruby>光<rt>ひかり</rt></ruby>だと</dt>
           <dd id="light-time"></dd>
         </dl>
       </section>
 
-      <section class="panel" id="clock" aria-label="時間">
+      <section class="panel" id="clock" aria-label="じかん">
         <div id="sim-date"></div>
         <div class="time-controls">
-          <button type="button" data-time="slower" title="時間をゆっくり（,）" aria-label="時間をゆっくり">◀◀</button>
+          <button type="button" data-time="slower" title="じかんを ゆっくり" aria-label="じかんを ゆっくり">◀◀</button>
           <span id="time-scale"></span>
-          <button type="button" data-time="faster" title="時間を速く（.）" aria-label="時間を速く">▶▶</button>
-          <button type="button" data-time="pause" title="一時停止（P）" aria-label="一時停止">II</button>
-          <button type="button" data-time="now" title="現在時刻に戻す" aria-label="現在時刻に戻す">今</button>
+          <button type="button" data-time="faster" title="じかんを はやく" aria-label="じかんを はやく">▶▶</button>
+          <button type="button" data-time="pause" title="じかんを とめる" aria-label="じかんを とめる">II</button>
+          <button type="button" data-time="now" title="いまの じかんに もどす" aria-label="いまの じかんに もどす">いま</button>
         </div>
       </section>
 
-      <nav class="panel" id="destinations" aria-label="行き先">
+      <nav class="panel" id="destinations" aria-label="いきさき">
         <div class="panel-title">
-          <span>行き先</span>
-          <small>クリックでワープ</small>
+          <span>どこへ いく？</span>
+          <small>おすと ワープ！</small>
         </div>
         <ul id="dest-list"></ul>
-        <button type="button" id="tour-btn" class="primary">🚀 グランドツアー</button>
+        <button type="button" id="tour-btn" class="primary"></button>
       </nav>
-      <button type="button" id="dest-toggle" class="panel" aria-label="行き先を開く">🪐 行き先</button>
+      <button type="button" id="dest-toggle" class="panel" aria-label="いきさきを ひらく">🪐 どこへ いく？</button>
 
       <aside class="panel" id="info-card" hidden aria-live="polite">
-        <button type="button" id="info-close" class="close" aria-label="閉じる">×</button>
+        <button type="button" id="info-close" class="close" aria-label="とじる">×</button>
         <h2 id="info-name"></h2>
         <div id="info-en"></div>
-        <button type="button" id="info-more" class="link" aria-expanded="false">詳しく見る ▾</button>
+        <div id="info-explore" class="info-explore" hidden></div>
+        <button type="button" id="info-more" class="link" aria-expanded="false">もっと <ruby>知<rt>し</rt></ruby>りたい ▾</button>
         <p id="info-desc"></p>
         <dl id="info-facts"></dl>
         <div id="info-live"></div>
-        <button type="button" id="info-warp" class="primary">ここへワープ</button>
+        <button type="button" id="info-warp" class="primary">🚀 ここへ ワープ！</button>
       </aside>
 
       <div id="warp-banner" class="panel" hidden role="status"></div>
 
-      <section class="panel" id="bottom-bar" aria-label="操作">
+      <section class="panel" id="bottom-bar" aria-label="そうさ">
         <div id="mode-label"></div>
         <div id="throttle-box" class="throttle">
-          <label for="throttle">巡航速度</label>
+          <label for="throttle">はやさ</label>
           <input type="range" id="throttle" min="0" max="10" step="1" value="5" />
           <span id="throttle-label"></span>
         </div>
         <div class="buttons">
-          <button type="button" id="mode-btn">自由飛行へ</button>
-          <button type="button" id="orbits-btn" class="toggle" title="軌道線（K）">軌道線</button>
-          <button type="button" id="labels-btn" class="toggle" title="名前（L）">名前</button>
-          <button type="button" id="help-btn" title="操作方法（H）" aria-label="操作方法">？</button>
+          <button type="button" id="mode-btn"></button>
+          <button type="button" id="orbits-btn" class="toggle" title="きどう（K）">きどう</button>
+          <button type="button" id="labels-btn" class="toggle" title="なまえ（L）">なまえ</button>
+          <button type="button" id="help-btn" title="あそびかた（H）" aria-label="あそびかた">？</button>
         </div>
       </section>
 
       <div id="touch-pad">
-        <button type="button" id="touch-fwd">▲<span>前進</span></button>
-        <button type="button" id="touch-back">▼<span>後退</span></button>
+        <button type="button" id="touch-fwd">▲<span>すすむ</span></button>
+        <button type="button" id="touch-back">▼<span>もどる</span></button>
       </div>
 
       <div id="loading" aria-live="polite"><div class="bar"></div><span id="loading-text"></span></div>
       <div id="toast" role="status"></div>
     </div>
 
+    <div id="explore" class="explore" hidden>
+      <canvas id="ex-canvas"></canvas>
+      <canvas id="ex-canvas3d" hidden></canvas>
+      <div class="ex-top">
+        <button type="button" id="ex-back" class="ex-back">← うちゅうへ もどる</button>
+        <h2 id="ex-title" class="ex-title"></h2>
+        <div id="ex-tabs" class="ex-tabs"></div>
+      </div>
+      <div class="ex-panel">
+        <div id="ex-facts" class="ex-facts"></div>
+        <h3 id="ex-step-title"></h3>
+        <p id="ex-step-text"></p>
+        <ul id="ex-legend" class="ex-legend" hidden></ul>
+        <div id="ex-nav" class="ex-nav">
+          <button type="button" id="ex-prev">◀ まえ</button>
+          <div id="ex-dots" class="ex-dots"></div>
+          <button type="button" id="ex-next" class="primary">つぎへ ▶</button>
+        </div>
+      </div>
+    </div>
+
     <div id="intro" class="overlay">
       <div class="intro-card">
         <div class="logo">SPACETRIP</div>
-        <h1>太陽系高速旅行</h1>
+        <h1>うちゅう たんけん</h1>
         <p>
-          今日の本当の惑星の位置をもとにした太陽系を、<br />
-          <strong>光速の数千倍</strong>のスピードで飛び回れます。
+          きょうの ほんとうの <ruby>星<rt>ほし</rt></ruby>の いちで できた <ruby>太陽系<rt>たいようけい</rt></ruby>を、<br />
+          <strong><ruby>光<rt>ひかり</rt></ruby>の なん<ruby>千<rt>ぜん</rt></ruby>ばいもの はやさ</strong>で たびしよう！
         </p>
         <ul class="intro-tips">
-          <li><b>行き先をクリック</b>するだけで、数秒でワープ</li>
-          <li class="only-mouse"><b>ドラッグ</b>で見回す・<b>ホイール</b>でズーム</li>
-          <li class="only-mouse"><b>W A S D</b> で自由飛行、<b>0〜9</b> キーで各惑星へ</li>
-          <li class="only-touch"><b>ドラッグ</b>で見回す・<b>ピンチ</b>でズーム</li>
-          <li class="only-touch"><b>▲ ▼ ボタン</b>で自由飛行</li>
+          <li>🪐 <b><ruby>星<rt>ほし</rt></ruby>の なまえ</b>を おすと、すぐに ワープ</li>
+          <li>🧑‍🚀 <ruby>火星<rt>かせい</rt></ruby>や <ruby>月<rt>つき</rt></ruby>に <b>おりたり</b>、<ruby>木星<rt>もくせい</rt></ruby>の <ruby>雲<rt>くも</rt></ruby>に <b>とびこんだり</b>できるよ</li>
+          <li>🔍 <ruby>星<rt>ほし</rt></ruby>の <b>なかみ</b>も のぞいてみよう</li>
+          <li class="only-mouse">🖱️ ドラッグで まわりを <ruby>見<rt>み</rt></ruby>る・ホイールで ちかづく</li>
+          <li class="only-touch">👆 ゆびで うごかして まわりを <ruby>見<rt>み</rt></ruby>る・2本ゆびで ちかづく</li>
         </ul>
         <div class="intro-buttons">
-          <button type="button" id="intro-tour" class="primary big">🚀 グランドツアーに出発</button>
-          <button type="button" id="intro-free" class="big">自由に旅する</button>
+          <button type="button" id="intro-tour" class="primary big">🚀 <ruby>太陽系<rt>たいようけい</rt></ruby> ツアーに しゅっぱつ</button>
+          <button type="button" id="intro-free" class="big">じぶんで えらんで いく</button>
         </div>
       </div>
     </div>
 
     <div id="help" class="overlay" hidden>
       <div class="help-card">
-        <button type="button" id="help-close" class="close" aria-label="閉じる">×</button>
-        <h2>操作方法</h2>
+        <button type="button" id="help-close" class="close" aria-label="とじる">×</button>
+        <h2>あそびかた</h2>
         <div class="help-cols">
           <section>
             <h3>ワープ</h3>
             <dl>
-              <dt>行き先リスト / ラベルをダブルクリック</dt>
-              <dd>その天体へワープ</dd>
-              <dt>0〜9</dt>
-              <dd>太陽・水星〜海王星・冥王星へワープ</dd>
-              <dt>Enter</dt>
-              <dd>選択中の天体へワープ</dd>
-              <dt>T</dt>
-              <dd>グランドツアー開始 / 中止</dd>
+              <dt>「どこへ いく？」の なまえ</dt>
+              <dd>その <ruby>星<rt>ほし</rt></ruby>へ ワープ</dd>
+              <dt>🧑‍🚀 マーク</dt>
+              <dd>おりたり、なかを のぞいたり できる <ruby>星<rt>ほし</rt></ruby></dd>
+              <dt>0〜9 キー</dt>
+              <dd><ruby>太陽<rt>たいよう</rt></ruby>・<ruby>水星<rt>すいせい</rt></ruby>〜<ruby>冥王星<rt>めいおうせい</rt></ruby>へ ワープ</dd>
               <dt>Space / Esc</dt>
-              <dd>ワープ中止・停止</dd>
+              <dd>ワープを やめる</dd>
             </dl>
           </section>
           <section>
-            <h3>周回モード</h3>
+            <h3><ruby>星<rt>ほし</rt></ruby>を <ruby>見学<rt>けんがく</rt></ruby></h3>
             <dl>
-              <dt>ドラッグ / ← →</dt>
-              <dd>天体のまわりを回る</dd>
-              <dt>ホイール / ピンチ</dt>
-              <dd>近づく・離れる</dd>
-              <dt>O</dt>
-              <dd>自由飛行と切り替え</dd>
+              <dt>ドラッグ</dt>
+              <dd><ruby>星<rt>ほし</rt></ruby>の まわりを まわる</dd>
+              <dt>ホイール / 2本ゆび</dt>
+              <dd>ちかづく・はなれる</dd>
             </dl>
           </section>
           <section>
-            <h3>自由飛行</h3>
+            <h3>じぶんで そうじゅう</h3>
             <dl>
-              <dt>W / S（↑ / ↓）</dt>
-              <dd>前進 / 後退</dd>
+              <dt>W / S（▲ ▼）</dt>
+              <dd>すすむ / もどる</dd>
               <dt>A / D ・ R / F</dt>
-              <dd>左右・上下へ移動</dd>
-              <dt>ドラッグ ・ Q / E</dt>
-              <dd>向きを変える・回転</dd>
-              <dt>ホイール / + −</dt>
-              <dd>巡航速度を変更</dd>
-              <dt>Shift</dt>
-              <dd>10 倍ブースト</dd>
+              <dd>よこ・うえ した</dd>
+              <dt>ドラッグ</dt>
+              <dd>むきを かえる</dd>
+              <dt>ホイール / スライダー</dt>
+              <dd>はやさを かえる</dd>
             </dl>
           </section>
           <section>
-            <h3>表示・時間</h3>
+            <h3>じかん</h3>
             <dl>
-              <dt>, / .</dt>
-              <dd>時間を遅く / 速く</dd>
-              <dt>P</dt>
-              <dd>時間を一時停止</dd>
-              <dt>L / K</dt>
-              <dd>名前 / 軌道線の表示</dd>
-              <dt>H</dt>
-              <dd>このヘルプ</dd>
+              <dt>◀◀ ▶▶</dt>
+              <dd>じかんを ゆっくり / はやく</dd>
+              <dt>II</dt>
+              <dd>じかんを とめる</dd>
             </dl>
           </section>
         </div>
         <p class="note">
-          距離と大きさは実際の比率です（惑星はとても小さく見えるので、名前ラベルが目印です）。天体の位置は JPL の軌道要素から計算しています。表面の模様はプログラムで描いたイメージです。
+          <ruby>星<rt>ほし</rt></ruby>の <ruby>大<rt>おお</rt></ruby>きさと きょりは ほんとうの わりあいです。<ruby>遠<rt>とお</rt></ruby>くの <ruby>星<rt>ほし</rt></ruby>は とても <ruby>小<rt>ちい</rt></ruby>さいので、なまえを めじるしに してね。<ruby>星<rt>ほし</rt></ruby>の もようや けしきは、わかっている ことを もとに かいた イメージです。
         </p>
       </div>
     </div>
 
-    <noscript>このアプリを使うには JavaScript を有効にしてください。</noscript>
+    <noscript>このアプリを つかうには JavaScript を オンに してください。</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
