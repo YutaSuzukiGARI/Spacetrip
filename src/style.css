@@ -1364,3 +1364,42 @@ rt {
     font-size: 14px;
   }
 }
+
+.help-card .credits {
+  font-size: 11px;
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  /* 体験画面：けしきが見えるよう、説明パネルをコンパクトに */
+  .ex-panel {
+    max-height: 44%;
+  }
+
+  .ex-facts {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    margin-bottom: 8px;
+    scrollbar-width: none;
+  }
+
+  .ex-facts .fact {
+    flex: none;
+    padding: 4px 8px;
+  }
+
+  .ex-facts .ic {
+    font-size: 16px;
+  }
+
+  #toast {
+    top: auto;
+    bottom: 170px;
+  }
+
+  /* 情報カードを見ている間は、前進ボタンをかくす */
+  body:has(#info-card:not([hidden])) #touch-pad {
+    display: none;
+  }
+}

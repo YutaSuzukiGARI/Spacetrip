@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BODIES, getBody } from '../src/data/bodies';
-import { computePositions, julianDate, moonOffset, planetPosition, solveKepler, spinAngle } from '../src/sim/orbits';
+import { Vector3 } from 'three';
+import { bodyOrientation, computePositions, julianDate, moonOffset, planetPosition, poleFrame, solveKepler, spinAngle } from '../src/sim/orbits';
 import { AU_KM } from '../src/sim/units';
 
 const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
@@ -81,9 +82,27 @@ describe('planetPosition', () => {
 });
 
 describe('moons', () => {
-  it('月は地球から 384,400 km', () => {
+  it('月は地球から 35.6万〜40.7万 km（楕円軌道）', () => {
     const moon = getBody('moon');
-    expect(moonOffset(moon, Date.UTC(2026, 5, 1)).length()).toBeCloseTo(384_400, 0);
+    for (let d = 0; d < 60; d++) {
+      const r = moonOffset(moon, Date.UTC(2026, 5, 1) + d * 86_400_000).length();
+      expect(r).toBeGreaterThan(355_000);
+      expect(r).toBeLessThan(407_500);
+    }
+  });
+
+  // 太陽から見た地球の方向と、地球から見た月の方向のなす角（離角）
+  function elongationDeg(t: number): number {
+    const pos = computePositions(t);
+    const earth = pos.get('earth')!;
+    const toSun = earth.clone().negate().normalize();
+    const toMoon = pos.get('moon')!.clone().sub(earth).normalize();
+    return (Math.acos(Math.min(1, Math.max(-1, toSun.dot(toMoon)))) * 180) / Math.PI;
+  }
+
+  it('新月（2025/11/20 06:47 UTC）と満月（2025/12/4 23:14 UTC）が合う', () => {
+    expect(elongationDeg(Date.UTC(2025, 10, 20, 6, 47))).toBeLessThan(6);
+    expect(elongationDeg(Date.UTC(2025, 11, 4, 23, 14))).toBeGreaterThan(174);
   });
 
   it('computePositions は衛星を親天体のまわりに置く', () => {
@@ -92,7 +111,7 @@ describe('moons', () => {
     for (const body of BODIES) {
       if (!body.moon) continue;
       const d = pos.get(body.id)!.distanceTo(pos.get(body.moon.parent)!);
-      expect(d).toBeCloseTo(body.moon.radiusKm, -1);
+      expect(Math.abs(d - body.moon.radiusKm) / body.moon.radiusKm).toBeLessThan(0.08);
     }
   });
 
@@ -100,6 +119,56 @@ describe('moons', () => {
     for (const body of BODIES) {
       const a = spinAngle(body, Date.UTC(2026, 10, 29, 3));
       expect(Number.isFinite(a)).toBe(true);
+    }
+  });
+});
+
+describe('自転軸と自転（IAU）', () => {
+  it('春分の 12:00 UTC には、グリニッジ（経度 0°）が太陽の方を向いている', () => {
+    const t = Date.UTC(2026, 2, 20, 12, 0);
+    const pos = computePositions(t);
+    const q = bodyOrientation(getBody('earth'), t, pos);
+    const greenwich = new Vector3(1, 0, 0).applyQuaternion(q);
+    const toSun = pos.get('earth')!.clone().negate().normalize();
+    expect(greenwich.dot(toSun)).toBeGreaterThan(0.97);
+  });
+
+  it('6 月の夏至には北極が太陽の側にかたむく', () => {
+    const t = Date.UTC(2026, 5, 21, 12);
+    const pos = computePositions(t);
+    const toSun = pos.get('earth')!.clone().negate().normalize();
+    const pole = poleFrame(getBody('earth')).pole;
+    // 太陽が北緯 23.4° にある
+    expect((Math.asin(pole.dot(toSun)) * 180) / Math.PI).toBeCloseTo(23.4, 0);
+  });
+
+  it('土星の自転軸は公転面から約 26.7° かたむいている', () => {
+    const pole = poleFrame(getBody('saturn')).pole;
+    const t = Date.UTC(2026, 0, 1);
+    const a = planetPosition(getBody('saturn').elements!, t);
+    const b = planetPosition(getBody('saturn').elements!, t + 30 * 86_400_000);
+    const normal = a.clone().cross(b).normalize();
+    expect((Math.acos(pole.dot(normal)) * 180) / Math.PI).toBeCloseTo(26.7, 0);
+  });
+
+  it('ガリレオ衛星とタイタンは親の赤道面を回る', () => {
+    const pos = computePositions(Date.UTC(2026, 10, 29));
+    for (const id of ['io', 'europa', 'ganymede', 'callisto', 'titan']) {
+      const body = getBody(id);
+      const rel = pos.get(id)!.clone().sub(pos.get(body.moon!.parent)!).normalize();
+      expect(Math.abs(rel.dot(poleFrame(getBody(body.moon!.parent)).pole))).toBeLessThan(1e-9);
+    }
+  });
+
+  it('潮汐固定の衛星は経度 0° を親に向ける', () => {
+    const t = Date.UTC(2026, 10, 29);
+    const pos = computePositions(t);
+    for (const id of ['moon', 'io', 'titan']) {
+      const body = getBody(id);
+      const q = bodyOrientation(body, t, pos);
+      const face = new Vector3(1, 0, 0).applyQuaternion(q);
+      const toParent = pos.get(body.moon!.parent)!.clone().sub(pos.get(id)!).normalize();
+      expect(face.dot(toParent)).toBeGreaterThan(0.98);
     }
   });
 });

@@ -151,7 +151,8 @@ const RECIPES: Record<string, Recipe> = {
     build: () => (x, y, z, lat) => {
       const w = fbm(x * 2, y * 2, z * 2, 4, 31);
       const n = fbm(x * 1.5 + w * 1.5, lat * 6, z * 1.5 + w, 5, 32);
-      const c = mix([205, 165, 105], [248, 228, 182], smooth(0.3, 0.75, n));
+      // 目で見た金星は、ほとんど模様のない淡いクリーム色の雲
+      const c = mix([214, 192, 148], [246, 234, 206], smooth(0.25, 0.8, n));
       return rgba(c);
     },
   },

@@ -8,7 +8,9 @@
 - **グランドツアー**：太陽から冥王星まで 13 の天体を自動で巡る
 - **自由飛行**：WASD で操縦。巡航速度は 1 km/s から光速の 1 万倍まで。天体に近いと自動で減速
 - **時間操作**：実時間〜1 年/秒まで早送り。基準天体と一緒に動くので、早送りしても置いていかれません
-- **画像ファイルなし**：惑星の地表・雲・土星の環はすべてノイズ関数から手続き生成（Web Worker で並列処理）
+- **NASA の画像**：地球・月・火星・木星・土星・海王星・冥王星・ガリレオ衛星・タイタンは NASA の観測データから作った地図を使用（下記「画像の出典」）。残りの天体・雲・土星の環は観測にもとづいて手続き生成（Web Worker で並列処理）
+- **実物どおりの向き**：自転軸の向きと自転は IAU の値。地球の昼夜はいまの時刻どおり、月の満ち欠けも実際の空と一致。木星・土星は自転で平たい形
+- **子ども向け**：ふりがな付きのやさしい日本語。火星・金星・木星・土星・土星の環・月に「おりてみる」、星の「なかを のぞく」断面模型
 - スマートフォン（タッチ操作）にも対応
 
 ## 使い方
@@ -22,6 +24,16 @@ npm test        # ユニットテスト（Vitest）
 ```
 
 Node.js 22.12 以上が必要です。
+
+## 公開（リンクを送るだけで遊べるようにする）
+
+`.github/workflows/deploy.yml` が、push のたびにビルドして GitHub Pages に公開します。最初に一度だけ次の設定が必要です。
+
+1. リポジトリを公開（Settings → General → Danger Zone → Change visibility → Public）。無料プランでは非公開リポジトリから Pages を公開できません
+2. Settings → Pages → Build and deployment の Source を **GitHub Actions** にする
+3. Actions タブで「Deploy to GitHub Pages」を実行（または push）
+
+公開後の URL は `https://<ユーザー名>.github.io/Spacetrip/` です。ログインなしで誰でも開けます。
 
 ## 操作方法
 
@@ -54,3 +66,15 @@ tests/                  Vitest のユニットテスト
 
 描画は浮動原点（カメラを原点に固定し、世界の方を動かす）と対数深度バッファで、
 数 km から数十億 km までの距離を 1 つのシーンで扱っています。
+
+## 画像の出典
+
+`public/textures/` の画像は NASA の公開データ（パブリックドメイン）から `scripts/process_textures.py` で作成しています。
+
+| 天体 | 元データ |
+| --- | --- |
+| 地球 | Blue Marble — NASA Goddard Space Flight Center, Scientific Visualization Studio（SVS #2915） |
+| 月（色・標高） | LRO LROC / LOLA — NASA SVS CGI Moon Kit（SVS #4720） |
+| 火星・木星・土星・海王星・冥王星・イオ・エウロパ・ガニメデ・タイタン | NASA 3D Resources（github.com/nasa/NASA-3D-Resources） |
+
+土星・イオ・タイタンは元画像の色が強すぎるため彩度を下げ、白黒のエウロパ・ガニメデには実際の色あいをのせています。

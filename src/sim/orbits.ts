@@ -1,5 +1,5 @@
-import { Vector3 } from 'three';
-import { BODIES, type BodyDef, type OrbitalElements } from '../data/bodies';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { BODIES, BODY_BY_ID, type BodyDef, type OrbitalElements } from '../data/bodies';
 import { AU_KM } from './units';
 
 const DEG = Math.PI / 180;
@@ -114,13 +114,130 @@ export function moonAngle(body: BodyDef, timeMs: number): number {
   return (m.phaseDeg + (360 * days) / m.periodDays) * DEG;
 }
 
+const OBLIQUITY = 23.4392911 * DEG;
+
+/** J2000 赤道座標の単位ベクトル → シーン座標（黄道面 = XZ, 北 = +Y） */
+export function equatorialToScene(x: number, y: number, z: number, out = new Vector3()): Vector3 {
+  const c = Math.cos(OBLIQUITY);
+  const s = Math.sin(OBLIQUITY);
+  const ye = y * c + z * s;
+  const ze = -y * s + z * c;
+  return out.set(x, ze, -ye);
+}
+
+/** 赤経・赤緯 [deg] → シーン座標の単位ベクトル */
+export function raDecToScene(raDeg: number, decDeg: number, out = new Vector3()): Vector3 {
+  const a = raDeg * DEG;
+  const d = decDeg * DEG;
+  return equatorialToScene(Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d), out);
+}
+
+const poleCache = new Map<string, { pole: Vector3; node: Vector3 }>();
+
+/**
+ * 自転軸（北極）の向きと、赤道が地球の赤道面と交わる方向（W の基準）。
+ * 軸の情報がない天体は黄道の北極を使う。
+ */
+export function poleFrame(body: BodyDef): { pole: Vector3; node: Vector3 } {
+  let f = poleCache.get(body.id);
+  if (!f) {
+    const [ra, dec] = body.pole ?? [270, 66.56];
+    const pole = raDecToScene(ra, dec);
+    // ICRF の北（z）と極ベクトルの外積が昇交点の方向
+    const a = ra * DEG;
+    const node = equatorialToScene(-Math.sin(a), Math.cos(a), 0).normalize();
+    f = { pole, node };
+    poleCache.set(body.id, f);
+  }
+  return f;
+}
+
+/**
+ * 月の地心位置（Meeus の簡略式, 誤差は経度でおよそ 0.3°）。
+ * 満ち欠けや、地球から見える位置が実際の空とほぼ合う。
+ */
+export function moonGeocentric(timeMs: number, out = new Vector3()): Vector3 {
+  const d = daysSinceJ2000(timeMs);
+  const Lp = 218.316 + 13.176396 * d;
+  const Mp = (134.963 + 13.064993 * d) * DEG;
+  const F = (93.272 + 13.22935 * d) * DEG;
+  const D = (297.85 + 12.190749 * d) * DEG;
+  const M = (357.529 + 0.98560028 * d) * DEG;
+  const lon =
+    (Lp +
+      6.289 * Math.sin(Mp) +
+      1.274 * Math.sin(2 * D - Mp) +
+      0.658 * Math.sin(2 * D) +
+      0.214 * Math.sin(2 * Mp) -
+      0.186 * Math.sin(M) -
+      0.114 * Math.sin(2 * F)) *
+    DEG;
+  const lat = (5.128 * Math.sin(F) + 0.28 * Math.sin(Mp + F) + 0.277 * Math.sin(Mp - F) + 0.173 * Math.sin(2 * D - F)) * DEG;
+  const dist = 385_001 - 20_905 * Math.cos(Mp) - 3_699 * Math.cos(2 * D - Mp) - 2_956 * Math.cos(2 * D);
+  const x = Math.cos(lat) * Math.cos(lon);
+  const y = Math.cos(lat) * Math.sin(lon);
+  const z = Math.sin(lat);
+  return out.set(x * dist, z * dist, -y * dist);
+}
+
 /** 親天体から見た衛星の相対位置 [km] */
 export function moonOffset(body: BodyDef, timeMs: number, out = new Vector3()): Vector3 {
   const m = body.moon;
   if (!m) return out.set(0, 0, 0);
+  if (body.id === 'moon') return moonGeocentric(timeMs, out);
   const th = moonAngle(body, timeMs);
+  if (m.equatorial) {
+    // 親天体の赤道面を回る
+    const parent = BODY_BY_ID.get(m.parent);
+    if (parent) {
+      const { pole, node } = poleFrame(parent);
+      const side = new Vector3().crossVectors(pole, node);
+      return out
+        .copy(node)
+        .multiplyScalar(Math.cos(th) * m.radiusKm)
+        .addScaledVector(side, Math.sin(th) * m.radiusKm);
+    }
+  }
   out.set(Math.cos(th) * m.radiusKm, 0, -Math.sin(th) * m.radiusKm);
   return tiltAboutX(out, m.inclinationDeg * DEG);
+}
+
+const _x = new Vector3();
+const _z = new Vector3();
+const _m = new Matrix4();
+
+/**
+ * 天体の向き（自転軸＋自転）を求める。
+ * テクスチャの経度 0° がメッシュの +X、北極が +Y になる前提。
+ * - IAU の本初子午線 W があればそれを使う（地球は実際の昼夜と一致する）
+ * - 潮汐固定の衛星は、経度 0° を親天体に向ける
+ */
+export function bodyOrientation(
+  body: BodyDef,
+  timeMs: number,
+  positions: ReadonlyMap<string, Vector3>,
+  out = new Quaternion(),
+): Quaternion {
+  const { pole, node } = poleFrame(body);
+  if (body.tidallyLocked && body.moon) {
+    const self = positions.get(body.id);
+    const parent = positions.get(body.moon.parent);
+    if (self && parent) {
+      _x.copy(parent).sub(self);
+      _x.addScaledVector(pole, -_x.dot(pole));
+      if (_x.lengthSq() > 1e-9) _x.normalize();
+      else _x.copy(node);
+    }
+  } else {
+    let W: number;
+    if (body.meridian) W = (body.meridian[0] + body.meridian[1] * daysSinceJ2000(timeMs)) * DEG;
+    else W = spinAngle(body, timeMs);
+    const side = _z.crossVectors(pole, node);
+    _x.copy(node).multiplyScalar(Math.cos(W)).addScaledVector(side, Math.sin(W));
+  }
+  _z.crossVectors(_x, pole);
+  _m.makeBasis(_x, pole, _z);
+  return out.setFromRotationMatrix(_m);
 }
 
 /** 天体の自転角 [rad] */

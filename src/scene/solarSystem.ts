@@ -21,12 +21,11 @@ import {
   type ShaderMaterial,
 } from 'three';
 import { BODIES, frameRadiusKm, type BodyDef } from '../data/bodies';
-import { orbitPath, spinAngle } from '../sim/orbits';
+import { bodyOrientation, moonOffset, orbitPath, poleFrame } from '../sim/orbits';
 import { smoothstep } from '../sim/warp';
 import { createAtmosphereMaterial, createRingMaterial, createSunMaterial } from './shaders';
 import type { TextureFactory } from './textures';
 
-const DEG = Math.PI / 180;
 
 export interface BodyVisual {
   def: BodyDef;
@@ -124,8 +123,8 @@ export class SolarSystemView {
   private createBody(def: BodyDef, textures: TextureFactory, timeMs: number): BodyVisual {
     const group = new Group();
     group.name = def.id;
+    // 自転軸の傾きと自転は毎フレーム bodyOrientation で決める
     const tilt = new Group();
-    tilt.rotation.x = def.axialTiltDeg * DEG;
     group.add(tilt);
 
     const big = def.radiusKm > 20_000;
@@ -160,6 +159,17 @@ export class SolarSystemView {
       }
     }
     tilt.add(mesh);
+    // 木星・土星などは自転で赤道方向にふくらんでいる
+    const shape = def.shape ? [def.shape[0] / def.radiusKm, def.shape[1] / def.radiusKm] : [1, 1];
+    mesh.scale.set(shape[0], shape[1], shape[0]);
+    if (def.bumpTexture && mesh.material instanceof MeshStandardMaterial) {
+      const mat = mesh.material;
+      textures.get(def.bumpTexture).then((t) => {
+        mat.bumpMap = t;
+        mat.bumpScale = 3;
+        mat.needsUpdate = true;
+      });
+    }
 
     const visual: BodyVisual = { def, group, tilt, mesh };
 
@@ -171,6 +181,7 @@ export class SolarSystemView {
         cmat.opacity = 1;
         cmat.needsUpdate = true;
       });
+      clouds.scale.copy(mesh.scale);
       tilt.add(clouds);
       visual.clouds = clouds;
     }
@@ -179,13 +190,14 @@ export class SolarSystemView {
       const amat = createAtmosphereMaterial(def.atmosphere.color, def.atmosphere.strength);
       const atmo = new Mesh(new SphereGeometry(def.radiusKm * def.atmosphere.scale, 96, 48), amat);
       atmo.renderOrder = 2;
-      group.add(atmo);
+      atmo.scale.copy(mesh.scale);
+      tilt.add(atmo);
       visual.atmosphere = atmo;
     }
 
     if (def.rings) {
       const rmat = createRingMaterial(def.rings.opacity);
-      rmat.uniforms.uPlanetRadius.value = def.radiusKm;
+      rmat.uniforms.uPlanetRadius.value = def.shape ? def.shape[0] : def.radiusKm;
       const rings = new Mesh(radialRingGeometry(def.rings.innerKm, def.rings.outerKm), rmat);
       rings.renderOrder = 1;
       textures.get(def.rings.texture).then((t) => {
@@ -207,8 +219,8 @@ export class SolarSystemView {
       this.world.add(line);
       visual.orbitLine = line;
     } else if (def.moon) {
+      // 軌道面の向きは毎フレーム update で合わせる
       const orbitGroup = new Group();
-      orbitGroup.rotation.x = def.moon.inclinationDeg * DEG;
       const geo2 = new BufferGeometry();
       geo2.setAttribute('position', new BufferAttribute(circlePoints(def.moon.radiusKm, 256), 3));
       const line = new Line(
@@ -226,6 +238,22 @@ export class SolarSystemView {
     return visual;
   }
 
+  private orbitNormal = new Vector3();
+  private up = new Vector3(0, 1, 0);
+
+  /** 衛星の軌道線を、実際の公転面に合わせる */
+  private alignMoonOrbit(v: BodyVisual, timeMs: number): void {
+    const m = v.def.moon!;
+    if (m.equatorial) {
+      this.orbitNormal.copy(poleFrame(BODIES.find((b) => b.id === m.parent)!).pole);
+    } else {
+      const a = moonOffset(v.def, timeMs, this.tmp);
+      const b = moonOffset(v.def, timeMs + 3_600_000, this.tmp2);
+      this.orbitNormal.crossVectors(a, b).normalize();
+    }
+    v.orbitGroup!.quaternion.setFromUnitVectors(this.up, this.orbitNormal);
+  }
+
   /** 毎フレームの更新。positions は日心座標 [km] */
   update(positions: ReadonlyMap<string, Vector3>, timeMs: number, ship: Vector3, camera: Camera): void {
     this.world.position.copy(ship).negate();
@@ -234,11 +262,11 @@ export class SolarSystemView {
     for (const v of this.visuals.values()) {
       const p = positions.get(v.def.id)!;
       v.group.position.copy(p);
-      v.mesh.rotation.y = spinAngle(v.def, timeMs);
+      bodyOrientation(v.def, timeMs, positions, v.tilt.quaternion);
       if (v.clouds) {
         // 雲は地表より少し速く流れる（240 時間で 1 周追い越す）
         const drift = (timeMs / 3_600_000 / 240) % 1;
-        v.clouds.rotation.y = v.mesh.rotation.y + drift * Math.PI * 2;
+        v.clouds.rotation.y = drift * Math.PI * 2;
       }
 
       if (v.atmosphere) {
@@ -260,6 +288,7 @@ export class SolarSystemView {
         if (v.def.moon) {
           const parent = positions.get(v.def.moon.parent)!;
           v.orbitGroup!.position.copy(parent);
+          this.alignMoonOrbit(v, timeMs);
           const d = ship.distanceTo(parent);
           fade = 1 - smoothstep((d / v.def.moon.radiusKm - 8) / 30);
         } else {

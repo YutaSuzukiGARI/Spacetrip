@@ -711,15 +711,16 @@ class RingsPainter extends VisitPainter {
       const cx = w * 0.5;
       const cy = h * 0.32;
       const pr = m * 0.17;
-      const ringRx = pr * 2.35;
-      const ringRy = pr * 0.62;
+      const ringRx = pr * 2.27;
+      const ringRy = pr * 0.6;
       const drawRings = () => {
+        // 実際の半径の比：A環 2.27 / カッシーニの間隙 2.03 / B環 1.95〜1.53 / C環 1.53〜1.24（赤道半径 = 1）
         const bands: Array<[number, string, number]> = [
           [1.0, '#d8c8a8', 0.85],
-          [0.9, '#14141c', 0.7],
+          [0.895, '#14141c', 0.75],
           [0.86, '#ecdcbc', 0.95],
-          [0.68, '#9a8a74', 0.55],
-          [0.56, '#020308', 1],
+          [0.675, '#9a8a74', 0.5],
+          [0.546, '#020308', 1],
         ];
         for (const [k, col, a] of bands) {
           ctx.fillStyle = rgba(col, a);
@@ -732,12 +733,17 @@ class RingsPainter extends VisitPainter {
       this.planet(ctx, cx, cy, pr);
       // 手前側の環を土星の上に重ねる
       ctx.save();
+      // 環の長軸より手前側（傾きに合わせて回した半分）だけを上書きする
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.12);
       ctx.beginPath();
-      ctx.rect(0, cy, w, h);
+      ctx.rect(-w * 2, 0, w * 4, h * 2);
+      ctx.rotate(0.12);
+      ctx.translate(-cx, -cy);
       ctx.clip();
       ctx.beginPath();
       ctx.ellipse(cx, cy, ringRx, ringRy, -0.12, 0, Math.PI * 2);
-      ctx.ellipse(cx, cy, ringRx * 0.56, ringRy * 0.56, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, ringRx * 0.546, ringRy * 0.546, -0.12, 0, Math.PI * 2);
       ctx.clip('evenodd');
       drawRings();
       ctx.restore();
@@ -748,9 +754,11 @@ class RingsPainter extends VisitPainter {
 
     // 環の中：こおりのつぶに囲まれる。最後は真横から見て薄さを見せる
     ctx.globalAlpha = near;
-    this.planet(ctx, w * 0.8, h * 0.17, m * 0.2);
     const side = sm(2.3, 3, s);
     const horizon = h * 0.4;
+    // 環の中にいるときは、環の面（地平線）がちょうど土星の赤道を通る
+    this.planet(ctx, w * 0.78, horizon, m * 0.16);
+    this.edgeOnRing(ctx, w, horizon, w * 0.78, m * 0.16);
     const f = m * 0.9;
     const flatten = 1 - side * 0.97;
     const zoomBig = around(s, 2, 0.7);
@@ -792,6 +800,19 @@ class RingsPainter extends VisitPainter {
     }
   }
 
+  /** 真横から見た環：土星の赤道から左右にのびる細い光の帯 */
+  private edgeOnRing(ctx: CanvasRenderingContext2D, w: number, y: number, cx: number, r: number): void {
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, 'rgba(230,215,185,0.0)');
+    g.addColorStop(0.35, 'rgba(230,215,185,0.55)');
+    g.addColorStop(1, 'rgba(230,215,185,0.75)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y - 1.2, w, 2.4);
+    // 土星本体の手前を横切る環の影
+    ctx.fillStyle = 'rgba(20,16,10,0.55)';
+    ctx.fillRect(cx - r, y - r * 0.05, r * 2, r * 0.035);
+  }
+
   private planet(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
     const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.3, r * 0.1, x, y, r);
     g.addColorStop(0, '#f6e8bc');
@@ -799,7 +820,8 @@ class RingsPainter extends VisitPainter {
     g.addColorStop(1, '#3a2e1c');
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    // 土星は自転で平たい（極半径は赤道半径の 0.9 倍）
+    ctx.ellipse(x, y, r, r * 0.9, 0, 0, Math.PI * 2);
     ctx.fillStyle = g;
     ctx.fill();
     ctx.clip();

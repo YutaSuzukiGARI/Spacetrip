@@ -28,8 +28,10 @@ export interface MoonOrbit {
   parent: string;
   radiusKm: number;
   periodDays: number;
-  /** 公転面の傾き（親天体と同じく X 軸まわりに回転） [deg] */
+  /** 公転面の傾き（X 軸まわり, 親の赤道面を使わない場合） [deg] */
   inclinationDeg: number;
+  /** 親天体の赤道面を公転する（ガリレオ衛星・タイタン） */
+  equatorial?: boolean;
   /** J2000 時点の公転角 [deg] */
   phaseDeg: number;
 }
@@ -59,6 +61,14 @@ export interface BodyDef {
   /** 自転周期 [時間]（負の値は逆回転） */
   rotationHours: number;
   axialTiltDeg: number;
+  /** 自転軸の北極の向き（IAU, J2000 赤道座標の赤経・赤緯 [deg]） */
+  pole?: readonly [ra: number, dec: number];
+  /** 本初子午線の角度 W = W0 + rate × 日数（IAU） [deg, deg/day] */
+  meridian?: readonly [w0: number, ratePerDay: number];
+  /** 赤道半径と極半径 [km]（ガス惑星は自転で平たくつぶれている） */
+  shape?: readonly [equatorialKm: number, polarKm: number];
+  /** 地形の凹凸（標高データ） */
+  bumpTexture?: string;
   /** 衛星が常に同じ面を親天体へ向けるか */
   tidallyLocked?: boolean;
   elements?: OrbitalElements;
@@ -89,6 +99,8 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 695_700,
     rotationHours: 609.12,
     axialTiltDeg: 7.25,
+    pole: [286.13, 63.87],
+    meridian: [84.176, 14.1844],
     color: '#ffcc66',
     texture: 'sun',
     viewDistance: 6,
@@ -105,6 +117,8 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 2_439.7,
     rotationHours: 1_407.6,
     axialTiltDeg: 0.03,
+    pole: [281.0103, 61.4155],
+    meridian: [329.5988, 6.1385108],
     elements: {
       a: [0.38709927, 0.00000037],
       e: [0.20563593, 0.00001906],
@@ -129,6 +143,8 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 6_051.8,
     rotationHours: -5_832.5,
     axialTiltDeg: 177.4,
+    pole: [272.76, 67.16],
+    meridian: [160.2, -1.4813688],
     elements: {
       a: [0.72333566, 0.0000039],
       e: [0.00677672, -0.00004107],
@@ -154,6 +170,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 6_371,
     rotationHours: 23.9345,
     axialTiltDeg: 23.44,
+    pole: [0, 90],
+    meridian: [190.147, 360.9856235],
+    shape: [6_378.1, 6_356.8],
     elements: {
       // 地球・月系の重心
       a: [1.00000261, 0.00000562],
@@ -182,6 +201,8 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 1_737.4,
     rotationHours: 655.7,
     axialTiltDeg: 6.68,
+    pole: [269.9949, 66.5392],
+    bumpTexture: 'moon-bump',
     tidallyLocked: true,
     moon: { parent: 'earth', radiusKm: 384_400, periodDays: 27.321661, inclinationDeg: 5.145, phaseDeg: 218.316 },
     color: '#cfcfcf',
@@ -199,6 +220,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 3_389.5,
     rotationHours: 24.6229,
     axialTiltDeg: 25.19,
+    pole: [317.681, 52.887],
+    meridian: [176.049, 350.891983],
+    shape: [3_396.2, 3_376.2],
     elements: {
       a: [1.52371034, 0.00001847],
       e: [0.0933941, 0.00007882],
@@ -224,6 +248,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 69_911,
     rotationHours: 9.925,
     axialTiltDeg: 3.13,
+    pole: [268.057, 64.495],
+    meridian: [284.95, 870.536],
+    shape: [71_492, 66_854],
     elements: {
       a: [5.202887, -0.00011607],
       e: [0.04838624, -0.00013253],
@@ -248,8 +275,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 1_821.6,
     rotationHours: 42.46,
     axialTiltDeg: 0,
+    pole: [268.05, 64.5],
     tidallyLocked: true,
-    moon: { parent: 'jupiter', radiusKm: 421_700, periodDays: 1.769138, inclinationDeg: 3.13, phaseDeg: 106 },
+    moon: { parent: 'jupiter', radiusKm: 421_700, periodDays: 1.769138, inclinationDeg: 3.13, phaseDeg: 106, equatorial: true },
     color: '#e8d36a',
     texture: 'io',
     viewDistance: 3.5,
@@ -264,8 +292,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 1_560.8,
     rotationHours: 85.23,
     axialTiltDeg: 0.1,
+    pole: [268.08, 64.51],
     tidallyLocked: true,
-    moon: { parent: 'jupiter', radiusKm: 671_034, periodDays: 3.551181, inclinationDeg: 3.6, phaseDeg: 176 },
+    moon: { parent: 'jupiter', radiusKm: 671_034, periodDays: 3.551181, inclinationDeg: 3.6, phaseDeg: 176, equatorial: true },
     color: '#d8cbb0',
     texture: 'europa',
     viewDistance: 3.5,
@@ -280,8 +309,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 2_634.1,
     rotationHours: 171.7,
     axialTiltDeg: 0.2,
+    pole: [268.2, 64.57],
     tidallyLocked: true,
-    moon: { parent: 'jupiter', radiusKm: 1_070_412, periodDays: 7.154553, inclinationDeg: 3.3, phaseDeg: 121 },
+    moon: { parent: 'jupiter', radiusKm: 1_070_412, periodDays: 7.154553, inclinationDeg: 3.3, phaseDeg: 121, equatorial: true },
     color: '#b8ab98',
     texture: 'ganymede',
     viewDistance: 3.5,
@@ -296,8 +326,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 2_410.3,
     rotationHours: 400.5,
     axialTiltDeg: 0,
+    pole: [268.72, 64.83],
     tidallyLocked: true,
-    moon: { parent: 'jupiter', radiusKm: 1_882_709, periodDays: 16.689018, inclinationDeg: 2.9, phaseDeg: 300 },
+    moon: { parent: 'jupiter', radiusKm: 1_882_709, periodDays: 16.689018, inclinationDeg: 2.9, phaseDeg: 300, equatorial: true },
     color: '#8c7f70',
     texture: 'callisto',
     viewDistance: 3.5,
@@ -313,6 +344,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 58_232,
     rotationHours: 10.56,
     axialTiltDeg: 26.73,
+    pole: [40.589, 83.537],
+    meridian: [38.9, 810.7939024],
+    shape: [60_268, 54_364],
     elements: {
       a: [9.53667594, -0.0012506],
       e: [0.05386179, -0.00050991],
@@ -338,8 +372,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 2_574.7,
     rotationHours: 382.7,
     axialTiltDeg: 0.3,
+    pole: [39.4827, 83.4279],
     tidallyLocked: true,
-    moon: { parent: 'saturn', radiusKm: 1_221_870, periodDays: 15.945, inclinationDeg: 26.73, phaseDeg: 30 },
+    moon: { parent: 'saturn', radiusKm: 1_221_870, periodDays: 15.945, inclinationDeg: 26.73, phaseDeg: 30, equatorial: true },
     color: '#e0a650',
     texture: 'titan',
     atmosphere: { color: '#ffb35c', strength: 1.3, scale: 1.06 },
@@ -356,6 +391,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 25_362,
     rotationHours: -17.24,
     axialTiltDeg: 97.77,
+    pole: [257.311, -15.175],
+    meridian: [203.81, -501.1600928],
+    shape: [25_559, 24_973],
     elements: {
       a: [19.18916464, -0.00196176],
       e: [0.04725744, -0.00004397],
@@ -382,6 +420,9 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 24_622,
     rotationHours: 16.11,
     axialTiltDeg: 28.32,
+    pole: [299.36, 43.46],
+    meridian: [249.978, 541.1397757],
+    shape: [24_764, 24_341],
     elements: {
       a: [30.06992276, 0.00026291],
       e: [0.00859048, 0.00005105],
@@ -407,6 +448,8 @@ export const BODIES: readonly BodyDef[] = [
     radiusKm: 1_188.3,
     rotationHours: -153.29,
     axialTiltDeg: 122.53,
+    pole: [132.993, -6.163],
+    meridian: [302.695, 56.3625225],
     elements: {
       a: [39.48211675, -0.00031596],
       e: [0.2488273, 0.0000517],

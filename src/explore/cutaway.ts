@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
+  RingGeometry,
   Scene,
   SphereGeometry,
   SRGBColorSpace,
@@ -81,7 +82,7 @@ export class Cutaway {
     private canvas: HTMLCanvasElement,
     private textures: TextureFactory,
   ) {
-    this.camera.position.set(-2.6, 1.5, 2.6);
+    this.camera.position.set(-3.3, 1.8, 3.3);
     this.camera.lookAt(0, -0.05, 0);
     this.scene.add(this.model);
     this.scene.add(new AmbientLight(0xffffff, 1.1));
@@ -147,6 +148,36 @@ export class Cutaway {
     const faceB = new Mesh(new CircleGeometry(1, 128, -Math.PI / 2, Math.PI), faceMat.clone());
     faceB.rotation.y = -Math.PI / 2;
     this.model.add(faceA, faceB);
+
+    // 自転でつぶれた形（木星・土星）
+    const flat = body.shape ? body.shape[1] / body.shape[0] : 1;
+    const hasRings = !!body.rings;
+    const k = hasRings ? 0.52 : 1;
+    this.model.scale.set(k, k * flat, k);
+
+    if (body.rings) {
+      // 環の内側・外側の半径は実際の比率（赤道半径 = 1）
+      const re = body.shape ? body.shape[0] : body.radiusKm;
+      const inner = body.rings.innerKm / re;
+      const outer = body.rings.outerKm / re;
+      const geo = new RingGeometry(inner, outer, 256, 2);
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - inner) / (outer - inner), 0.5);
+      }
+      geo.rotateX(-Math.PI / 2);
+      const ringMat = new MeshBasicMaterial({ transparent: true, side: DoubleSide, depthWrite: false, opacity: 0 });
+      const ring = new Mesh(geo, ringMat);
+      // 模型全体の縦つぶれを打ち消して、環は平らなまま
+      ring.scale.set(1, 1 / flat, 1);
+      this.model.add(ring);
+      this.textures.get(body.rings.texture).then((t) => {
+        ringMat.map = t;
+        ringMat.opacity = 1;
+        ringMat.needsUpdate = true;
+      });
+    }
 
     this.model.rotation.x = 0;
     this.yaw = 0;

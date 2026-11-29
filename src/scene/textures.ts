@@ -7,9 +7,31 @@ import {
   RGBAFormat,
   RepeatWrapping,
   SRGBColorSpace,
+  TextureLoader,
   UnsignedByteType,
+  type Texture,
 } from 'three';
-import { generateTexture } from './textureRecipes';
+import { TEXTURE_KEYS, generateTexture } from './textureRecipes';
+
+/**
+ * NASA の画像から作った地図（public/textures/*.jpg）。
+ * 出典は README と画面の「あそびかた」に記載。読み込めないときはプログラムで描いた模様を使う。
+ */
+export const NASA_TEXTURES: ReadonlySet<string> = new Set([
+  'earth',
+  'earth-rough',
+  'moon',
+  'moon-bump',
+  'mars',
+  'jupiter',
+  'saturn',
+  'neptune',
+  'pluto',
+  'io',
+  'europa',
+  'ganymede',
+  'titan',
+]);
 
 interface WorkerReply {
   id: number;
@@ -26,7 +48,7 @@ interface Job {
   reject: (e: Error) => void;
 }
 
-const LINEAR_KEYS = new Set(['earth-rough']);
+const LINEAR_KEYS = new Set(['earth-rough', 'moon-bump']);
 const RING_KEYS = new Set(['saturn-rings', 'uranus-rings']);
 
 function toTexture(key: string, width: number, height: number, data: Uint8ClampedArray, anisotropy: number): DataTexture {
@@ -52,7 +74,8 @@ export class TextureFactory {
   private queue: Array<Job & { id: number }> = [];
   private pending = new Map<number, Job>();
   private nextId = 1;
-  private cache = new Map<string, Promise<DataTexture>>();
+  private cache = new Map<string, Promise<Texture>>();
+  private loader = new TextureLoader();
   readonly anisotropy: number;
   total = 0;
   done = 0;
@@ -78,27 +101,43 @@ export class TextureFactory {
     }
   }
 
-  get(key: string): Promise<DataTexture> {
+  get(key: string): Promise<Texture> {
     const hit = this.cache.get(key);
     if (hit) return hit;
     this.total++;
     this.onProgress?.(this.done, this.total);
-    const promise = new Promise<DataTexture>((resolve, reject) => {
-      const job = { id: this.nextId++, key, resolve, reject };
-      if (this.workers.length === 0) {
-        this.queue.push(job);
-        this.pumpMainThread();
-      } else {
-        this.queue.push(job);
-        this.pump();
-      }
-    }).then((t) => {
+    const source = NASA_TEXTURES.has(key)
+      ? this.loadNasa(key).catch((e: unknown) => {
+          if (!TEXTURE_KEYS.includes(key)) throw e;
+          return this.generate(key);
+        })
+      : this.generate(key);
+    const promise = source.then((t) => {
       this.done++;
       this.onProgress?.(this.done, this.total);
       return t;
     });
     this.cache.set(key, promise);
     return promise;
+  }
+
+  private async loadNasa(key: string): Promise<Texture> {
+    const tex = await this.loader.loadAsync(`${import.meta.env.BASE_URL}textures/${key}.jpg`);
+    tex.colorSpace = LINEAR_KEYS.has(key) ? NoColorSpace : SRGBColorSpace;
+    tex.wrapS = RepeatWrapping;
+    tex.wrapT = ClampToEdgeWrapping;
+    tex.anisotropy = this.anisotropy;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private generate(key: string): Promise<DataTexture> {
+    return new Promise<DataTexture>((resolve, reject) => {
+      const job = { id: this.nextId++, key, resolve, reject };
+      this.queue.push(job);
+      if (this.workers.length === 0) this.pumpMainThread();
+      else this.pump();
+    });
   }
 
   private pump(): void {
