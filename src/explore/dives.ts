@@ -1,0 +1,620 @@
+/**
+ * 「とびこむ／おりる」3D 降下体験のデータ。
+ *
+ * 高さ（alt, km）の基準：
+ * - 木星・土星：気圧が 1 気圧になる高さ（だいたい雲のてっぺん）を 0 とする
+ * - 金星・火星：地面を 0 とする
+ *
+ * 気圧・温度は探査機の観測（ガリレオ、カッシーニ、ベネラ、パーサビアランスなど）と
+ * 標準的な大気モデルをもとにした「おおよそ」の値。深い所は推定（もしもの話）。
+ */
+
+export type DiveId = 'jupiter' | 'saturn' | 'venus' | 'mars';
+
+/** [高さ km, 気圧 bar, 温度 ℃（不明は NaN）] 高い方から順に */
+export type AtmoPoint = readonly [alt: number, bar: number, celsius: number];
+
+/** [高さ km, 空の色(上), 空の色(地平線), もやの色, もやの濃さ /km, 太陽光 0–1, 熱の光 0–1] */
+export type EnvPoint = readonly [
+  alt: number,
+  skyTop: string,
+  skyHorizon: string,
+  fog: string,
+  fogDensity: number,
+  sun: number,
+  glow: number,
+];
+
+export interface CloudLayer {
+  top: number;
+  bottom: number;
+  /** 上面（光が当たる側）の色 */
+  color: string;
+  /** 下面（かげ）の色 */
+  shade: string;
+  /** 雲の量（1 = ふつう） */
+  amount: number;
+  lightning?: boolean;
+  /** 熱で光るガス（太陽の光ではなく、熱の光で照らす） */
+  hot?: boolean;
+}
+
+export interface DiveKey {
+  /** 体験の中の時間 [秒] */
+  t: number;
+  alt: number;
+  /** 実際にかかる時間（突入からの経過） [秒] */
+  real: number;
+  /** 実際の落下の速さ [km/s] */
+  speed: number;
+  /** カメラの高さの角度 [deg]（90 = 真上から見下ろす、0 = 真横、マイナス = 下から見上げる） */
+  pitch: number;
+  /** カメラと宇宙飛行士の距離 [m]（省略時は前の値） */
+  camDist?: number;
+  /** パラシュートを開く(true)・はずす(false) */
+  chute?: boolean;
+  /** ロケット噴射 */
+  jet?: boolean;
+  /** 着地して立つ */
+  land?: boolean;
+  /** 画面に大きく出す数字（例: "−140℃"） */
+  big?: string;
+  /** 太陽の高さ [deg]（省略時は前の値） */
+  sunElev?: number;
+  /** 深さゲージに出す短い名前 */
+  gauge?: string;
+  title?: string;
+  text?: string;
+  /** 推定（まだ だれも行ったことがない）区間 */
+  guess?: boolean;
+}
+
+export interface DiveDef {
+  id: DiveId;
+  /** 高さの表示：雲（1 気圧）基準か、地面基準か */
+  datum: 'cloud' | 'ground';
+  radiusKm: number;
+  texture: string;
+  atmosphereColor: string;
+  /** 観測地点の緯度（環やしま模様の向きに使う） */
+  latitudeDeg: number;
+  rings?: { innerKm: number; outerKm: number; texture: string };
+  /** 大気圏突入で空気が光る高さの範囲 [上, 下] */
+  entry: readonly [top: number, bottom: number];
+  profile: readonly AtmoPoint[];
+  env: readonly EnvPoint[];
+  clouds: readonly CloudLayer[];
+  /** 地面（金星・火星） */
+  terrain?: { kind: 'venus' | 'mars' };
+  /** 太陽のまわりの光の色（昼 / 夕方） */
+  sunGlow: readonly [day: string, sunset: string];
+  /** 雨・氷のつぶ（なし = null） */
+  particles: string | null;
+  keys: readonly DiveKey[];
+}
+
+const JUPITER: DiveDef = {
+  id: 'jupiter',
+  datum: 'cloud',
+  radiusKm: 71_492,
+  texture: 'jupiter',
+  atmosphereColor: '#f3dcc0',
+  latitudeDeg: 6.5,
+  entry: [460, 120],
+  profile: [
+    [300, 1e-6, NaN],
+    [150, 0.001, -120],
+    [50, 0.1, -163],
+    [20, 0.4, -145],
+    [0, 1, -108],
+    [-30, 2, -70],
+    [-70, 5, 0],
+    [-100, 9, 50],
+    [-150, 22, 152],
+    [-400, 150, 500],
+    [-1000, 2000, 1400],
+  ],
+  env: [
+    [130000, '#000004', '#000004', '#000004', 0, 1, 0],
+    [3000, '#000004', '#050a14', '#1a1a20', 0, 1, 0],
+    [400, '#00030a', '#16223a', '#2a2a30', 0.0004, 1, 0],
+    [60, '#08122a', '#6a7a96', '#8c8c8e', 0.0025, 1, 0],
+    [14, '#34445e', '#cfc7b4', '#d8d0c0', 0.008, 0.95, 0],
+    [0, '#a8a290', '#e2dacb', '#dcd3c2', 0.12, 0.7, 0],
+    [-12, '#9a907c', '#c8bca4', '#bfb39a', 0.06, 0.5, 0],
+    [-30, '#5e4430', '#8e6a48', '#7c5c3e', 0.16, 0.3, 0],
+    [-48, '#3a2c22', '#5a4636', '#4c3a2c', 0.06, 0.18, 0],
+    [-68, '#26282e', '#3e4048', '#34363e', 0.2, 0.08, 0],
+    [-95, '#0e0e12', '#1c1c22', '#18181c', 0.08, 0.02, 0],
+    [-150, '#0a0706', '#140c08', '#120a06', 0.06, 0, 0.05],
+    [-400, '#1c0804', '#3e1206', '#2e0e04', 0.06, 0, 0.5],
+    [-1000, '#461206', '#b0400e', '#7a2808', 0.07, 0, 1],
+  ],
+  clouds: [
+    { top: 14, bottom: -6, color: '#f6efe2', shade: '#b4a68e', amount: 1.1 },
+    { top: -24, bottom: -40, color: '#d29c66', shade: '#6a4a30', amount: 1 },
+    { top: -62, bottom: -88, color: '#e2e8ee', shade: '#54606c', amount: 1, lightning: true },
+    { top: -150, bottom: -1100, color: '#ff8a3a', shade: '#3a0a02', amount: 0.9, hot: true },
+  ],
+  sunGlow: ['#fff2d6', '#ffd0a0'],
+  particles: '#e8f0ff',
+  keys: [
+    {
+      t: 0, alt: 120000, real: 0, speed: 47, pitch: 58, camDist: 7, sunElev: 38, gauge: 'うちゅう',
+      title: '{木星|もくせい}へ まっすぐ！',
+      text: '{探査機|たんさき}ガリレオと おなじ コースで、{木星|もくせい}に とびこむよ。はやさは {秒速|びょうそく} 47km — {地球|ちきゅう}を 15{分|ふん}で 1しゅう できる はやさ！',
+    },
+    {
+      t: 13, alt: 460, real: 2543, speed: 47, pitch: 60, big: '16,000℃', gauge: '{突入|とつにゅう}',
+      title: '{大気圏|たいきけん}に {突入|とつにゅう}！',
+      text: '{空気|くうき}に ぶつかって、まわりが まっかに {光|ひか}る！ ものすごい ブレーキで、からだの {重|おも}さが 230{倍|ばい}にも なるんだ。',
+    },
+    { t: 18, alt: 150, real: 2600, speed: 4, pitch: 50 },
+    {
+      t: 24, alt: 50, real: 2723, speed: 0.4, pitch: 12, camDist: 14, chute: true, big: '−163℃', gauge: 'パラシュート',
+      title: 'パラシュートを ひらく',
+      text: 'ブレーキが おわって、パラシュートを ひらいた。ここからは ゆっくり おりていくよ。{空|そら}は うすい {青|あお}。',
+    },
+    {
+      t: 32, alt: 12, real: 3103, speed: 0.1, pitch: 40, camDist: 8, chute: false, big: '−140℃', gauge: 'しろい{雲|くも}',
+      title: 'しろい {雲|くも}の なかへ',
+      text: 'パラシュートを はずして、アンモニアの こおりで できた しろい {雲|くも}へ ダイブ！ {木星|もくせい}の しまもようの しろい ところだよ。',
+    },
+    {
+      t: 42, alt: -26, real: 3593, speed: 0.08, pitch: 55, big: '2{気圧|きあつ}', gauge: '{茶色|ちゃいろ}い{雲|くも}',
+      title: '{茶色|ちゃいろ}い {雲|くも}',
+      text: 'くさった たまごのような においの ガス（{硫化水素|りゅうかすいそ}アンモニウム）で できた {雲|くも}。{太陽|たいよう}の {光|ひかり}が とどかなくなって、くらく なってきた。',
+    },
+    {
+      t: 52, alt: -64, real: 4243, speed: 0.06, pitch: 25, big: '5{気圧|きあつ}', gauge: 'かみなり',
+      title: 'かみなりの {雲|くも}',
+      text: '{水|みず}の {雲|くも}の なかでは、{地球|ちきゅう}より ずっと {大|おお}きな かみなりが ゴロゴロ。{光|ひか}ってから {音|おと}が とどくまで、すこし じかんが かかるよ。',
+    },
+    {
+      t: 64, alt: -150, real: 5999, speed: 0.035, pitch: 45, big: '22{気圧|きあつ} 150℃', gauge: 'ガリレオの さいご',
+      title: 'ガリレオの さいごの {場所|ばしょ}',
+      text: '1995{年|ねん}、{探査機|たんさき}ガリレオは ここで {熱|あつ}さと おもさに たえきれず、{通信|つうしん}が とだえた。22{気圧|きあつ}、150℃！',
+    },
+    {
+      t: 75, alt: -400, real: 12243, speed: 0.04, pitch: 60, big: '500℃', gauge: 'まっくら', guess: true,
+      title: 'ここから {先|さき}は「もしも」の せかい',
+      text: '{人|ひと}が つくった {機械|きかい}は、まだ だれも ここまで きたことがない。あつすぎて、まわりの {空気|くうき}が ぼんやり {光|ひか}りはじめる。',
+    },
+    {
+      t: 87, alt: -1000, real: 27243, speed: 0.04, pitch: 65, big: '1,400℃', gauge: '{液体|えきたい}へ', guess: true,
+      title: '{地面|じめん}は どこにも ない',
+      text: 'ガスは どんどん こくなって、ドロドロの {液体|えきたい}のように なっていく。{木星|もくせい}には {立|た}てる {地面|じめん}が ないんだ。',
+    },
+    { t: 94, alt: -1060, real: 28743, speed: 0.04, pitch: 65 },
+  ],
+};
+
+const SATURN: DiveDef = {
+  id: 'saturn',
+  datum: 'cloud',
+  radiusKm: 60_268,
+  texture: 'saturn',
+  atmosphereColor: '#f5e6b8',
+  latitudeDeg: 32,
+  rings: { innerKm: 74_658, outerKm: 136_775, texture: 'saturn-rings' },
+  entry: [520, 150],
+  profile: [
+    [2000, 1e-9, NaN],
+    [300, 1e-5, NaN],
+    [150, 0.003, -170],
+    [70, 0.1, -190],
+    [0, 1, -139],
+    [-40, 1.8, -105],
+    [-150, 5, -20],
+    [-260, 13, 45],
+    [-500, 100, 300],
+    [-1000, 1000, 900],
+  ],
+  env: [
+    [120000, '#000004', '#000004', '#000004', 0, 1, 0],
+    [3000, '#000004', '#06080e', '#1a1a1c', 0, 1, 0],
+    [500, '#01030a', '#1e2436', '#2c2c2a', 0.0004, 1, 0],
+    [80, '#0c1424', '#727a8a', '#a09a86', 0.0025, 1, 0],
+    [5, '#4a5262', '#d8cca8', '#dccfae', 0.009, 0.9, 0],
+    [-15, '#b8ac8a', '#e4d8bc', '#ddd1b2', 0.12, 0.65, 0],
+    [-80, '#7a6a4c', '#9c8a66', '#8a7a58', 0.05, 0.35, 0],
+    [-150, '#4a3a28', '#6a543a', '#5a4630', 0.16, 0.15, 0],
+    [-200, '#262420', '#3a3630', '#302c28', 0.06, 0.06, 0],
+    [-260, '#16161a', '#28282e', '#202026', 0.2, 0.02, 0],
+    [-500, '#140804', '#2c1006', '#220c04', 0.06, 0, 0.4],
+    [-1000, '#3c1206', '#982e0a', '#661e06', 0.07, 0, 1],
+  ],
+  clouds: [
+    { top: -8, bottom: -60, color: '#f4ead0', shade: '#b8a478', amount: 1 },
+    { top: -138, bottom: -165, color: '#cca476', shade: '#6a5034', amount: 0.9 },
+    { top: -240, bottom: -280, color: '#dadde2', shade: '#545a62', amount: 1, lightning: true },
+    { top: -320, bottom: -1100, color: '#ff9a4a', shade: '#2a0a02', amount: 0.9, hot: true },
+  ],
+  sunGlow: ['#fff4dc', '#ffd8a8'],
+  particles: '#f4f0e0',
+  keys: [
+    {
+      t: 0, alt: 110000, real: 0, speed: 34, pitch: 22, camDist: 7, sunElev: 30, gauge: 'うちゅう',
+      title: '{土星|どせい}へ とびこむ',
+      text: '{土星|どせい}の {環|わ}の {内側|うちがわ}を とおりぬけて、{雲|くも}に むかって おちていくよ。うしろの {空|そら}に {環|わ}が {見|み}えるかな？',
+    },
+    {
+      t: 13, alt: 1500, real: 3190, speed: 34, pitch: 60, gauge: 'カッシーニ',
+      title: 'カッシーニが もえつきた {高|たか}さ',
+      text: '2017{年|ねん}、{探査機|たんさき}カッシーニは この あたりで {大気|たいき}に ぶつかって もえつき、20{年|ねん}の たびを おえたんだ。',
+    },
+    {
+      t: 20, alt: 520, real: 3219, speed: 34, pitch: 55, gauge: '{突入|とつにゅう}', guess: true,
+      title: '{大気圏|たいきけん}に {突入|とつにゅう}！',
+      text: 'ここからは「もしも」の たび。まわりの {空気|くうき}が まっかに {光|ひか}る！ {土星|どせい}の {大気|たいき}は {木星|もくせい}より ふんわり ひろがっているよ。',
+    },
+    { t: 25, alt: 160, real: 3286, speed: 3, pitch: 45, guess: true },
+    {
+      t: 31, alt: 60, real: 3446, speed: 0.3, pitch: -25, camDist: 16, chute: true, big: '−190℃', gauge: '{環|わ}の アーチ', guess: true,
+      title: '{空|そら}に かかる {環|わ}',
+      text: 'パラシュートで ふわり。{見|み}あげると、{空|そら}いっぱいに {環|わ}が {大|おお}きな アーチを えがいている！',
+    },
+    {
+      t: 41, alt: -20, real: 3946, speed: 0.15, pitch: 40, camDist: 8, chute: false, big: '{時速|じそく}1,800km', gauge: '{強風|きょうふう}', guess: true,
+      title: 'ものすごい {風|かぜ}',
+      text: 'パラシュートを はずして {雲|くも}の なかへ。{雲|くも}が じそく 1,800kmで ながれていく。{新幹線|しんかんせん}の 6{倍|ばい}いじょうの はやさ！',
+    },
+    {
+      t: 52, alt: -145, real: 5146, speed: 0.1, pitch: 50, big: '−20℃', gauge: '{茶色|ちゃいろ}い{雲|くも}', guess: true,
+      title: 'くらい {雲|くも}へ',
+      text: '{太陽|たいよう}の {光|ひかり}が とどかなくなって、どんどん くらく なる。{下|した}へ いくほど あたたかく なっていくよ。',
+    },
+    {
+      t: 63, alt: -255, real: 6646, speed: 0.08, pitch: 25, big: '13{気圧|きあつ}', gauge: 'かみなり', guess: true,
+      title: 'かみなりの あらし',
+      text: '{水|みず}の {雲|くも}では、{地球|ちきゅう}の かみなりの 1{万|まん}{倍|ばい}もの ちからの かみなりが {光|ひか}ることも あるんだ。',
+    },
+    {
+      t: 75, alt: -500, real: 9646, speed: 0.06, pitch: 55, big: '300℃', gauge: 'ダイヤ？', guess: true,
+      title: 'ダイヤモンドの {雨|あめ}？',
+      text: 'もっと {下|した}では、あつさと おもさで ダイヤモンドの {雨|あめ}が ふっているかも しれない、と かんがえる {科学者|かがくしゃ}も いるよ。',
+    },
+    {
+      t: 87, alt: -1000, real: 18146, speed: 0.05, pitch: 60, big: '900℃', gauge: '{液体|えきたい}へ', guess: true,
+      title: '{地面|じめん}は ない',
+      text: '{土星|どせい}にも {立|た}てる {地面|じめん}は ない。ガスは だんだん {液体|えきたい}のように なっていくんだ。',
+    },
+    { t: 94, alt: -1060, real: 19146, speed: 0.05, pitch: 60 },
+  ],
+};
+
+const VENUS: DiveDef = {
+  id: 'venus',
+  datum: 'ground',
+  radiusKm: 6_051.8,
+  texture: 'venus',
+  atmosphereColor: '#ffdca0',
+  latitudeDeg: -7.5,
+  entry: [130, 70],
+  profile: [
+    [250, 1e-9, NaN],
+    [130, 1e-6, NaN],
+    [100, 3e-5, -100],
+    [80, 0.005, -80],
+    [70, 0.035, -43],
+    [60, 0.24, -10],
+    [55, 0.53, 27],
+    [50, 1.07, 75],
+    [48, 1.3, 95],
+    [40, 3.5, 140],
+    [30, 9.6, 220],
+    [20, 22.5, 300],
+    [10, 47, 385],
+    [0, 92, 465],
+  ],
+  env: [
+    [20000, '#000004', '#000004', '#000004', 0, 1, 0],
+    [250, '#000004', '#0c1018', '#20201e', 0, 1, 0],
+    [110, '#03081a', '#7a869c', '#c8c8c4', 0.001, 1, 0],
+    [74, '#3e5070', '#ece6d6', '#f2ebda', 0.006, 1, 0],
+    [64, '#e6dcc2', '#f2e8cc', '#efe4c6', 0.14, 0.8, 0],
+    [54, '#d2b67c', '#dec58e', '#d8bd84', 0.18, 0.55, 0],
+    [48.5, '#b88e4c', '#cba060', '#c39656', 0.2, 0.4, 0],
+    [44, '#a87a3c', '#c6924c', '#b88844', 0.03, 0.36, 0],
+    [25, '#9a6630', '#c88a44', '#b47a38', 0.016, 0.32, 0],
+    [0, '#7e4416', '#c8803c', '#a86a2a', 0.011, 0.3, 0.06],
+  ],
+  clouds: [
+    { top: 70, bottom: 57, color: '#fbf5e4', shade: '#d6c69a', amount: 1 },
+    { top: 57, bottom: 51, color: '#ecd8a2', shade: '#a8884a', amount: 0.9 },
+    { top: 51, bottom: 48, color: '#dcbc74', shade: '#8a6a30', amount: 1.2 },
+  ],
+  terrain: { kind: 'venus' },
+  sunGlow: ['#fff6e0', '#ffd090'],
+  particles: '#fff0b0',
+  keys: [
+    {
+      t: 0, alt: 15000, real: 0, speed: 11, pitch: 55, camDist: 7, sunElev: 35, gauge: 'うちゅう',
+      title: '{金星|きんせい}の {地面|じめん}を めざそう',
+      text: '{探査機|たんさき}ベネラ13{号|ごう}と おなじように、ぶあつい {雲|くも}の {下|した}の {地面|じめん}まで おりていくよ。',
+    },
+    {
+      t: 11, alt: 130, real: 1350, speed: 11, pitch: 60, gauge: '{突入|とつにゅう}',
+      title: '{大気圏|たいきけん}に {突入|とつにゅう}！',
+      text: 'まわりが まっかに {光|ひか}る！ {秒速|びょうそく} 11kmから、いっきに ブレーキが かかるよ。',
+    },
+    {
+      t: 19, alt: 76, real: 1489, speed: 0.2, pitch: 15, camDist: 14, chute: true, big: '−40℃', gauge: 'まぶしい{雲|くも}',
+      title: 'まぶしい {雲|くも}の うみ',
+      text: '{金星|きんせい}を つつむ {硫酸|りゅうさん}の {雲|くも}。{太陽|たいよう}の {光|ひかり}を はねかえして、まっしろに かがやいている。',
+    },
+    {
+      t: 30, alt: 55, real: 1959, speed: 0.03, pitch: 20, big: '27℃', gauge: '{地球|ちきゅう}に にた{高|たか}さ',
+      title: '{地球|ちきゅう}に にている {高|たか}さ',
+      text: 'この {高|たか}さは、きおんも {空気|くうき}の おもさも {地球|ちきゅう}と ほぼ おなじ。でも まわりは {硫酸|りゅうさん}の {雲|くも}だらけ！',
+    },
+    {
+      t: 40, alt: 46, real: 2389, speed: 0.02, pitch: 45, camDist: 8, chute: false, big: '100℃', gauge: '{雲|くも}の {下|した}',
+      title: '{雲|くも}を ぬけた！',
+      text: 'パラシュートを はずして、{雲|くも}の {下|した}へ。オレンジいろに かすんだ せかいで、{太陽|たいよう}は もう {見|み}えない。とおくに {大|おお}きな {火山|かざん}が {見|み}えるかな？',
+    },
+    {
+      t: 52, alt: 18, real: 3739, speed: 0.012, pitch: 35, big: '300℃', gauge: 'あつい！',
+      title: 'どんどん あつく、おもく',
+      text: '300℃、22{気圧|きあつ}。{下|した}へ いくほど {空気|くうき}が おもく なって、ゆっくりとしか おちられない。',
+    },
+    {
+      t: 63, alt: 0.00095, real: 4939, speed: 0.008, pitch: 8, camDist: 6, land: true, big: '465℃ 92{気圧|きあつ}', gauge: '{地面|じめん}',
+      title: '{金星|きんせい}の {地面|じめん}に {到着|とうちゃく}！',
+      text: '465℃、92{気圧|きあつ}。ベネラ13{号|ごう}は ここで 2{時間|じかん} がんばって、カラー{写真|しゃしん}を {地球|ちきゅう}に おくったんだ。ドラッグで まわりを {見|み}てみよう。',
+    },
+    { t: 78, alt: 0.00095, real: 5839, speed: 0, pitch: 8 },
+  ],
+};
+
+const MARS: DiveDef = {
+  id: 'mars',
+  datum: 'ground',
+  radiusKm: 3_389.5,
+  texture: 'mars',
+  atmosphereColor: '#f0a070',
+  latitudeDeg: 18.4,
+  entry: [125, 30],
+  profile: [
+    [200, 1e-9, NaN],
+    [125, 1e-7, NaN],
+    [80, 1e-5, -130],
+    [40, 0.00035, -110],
+    [20, 0.0018, -90],
+    [10, 0.0033, -75],
+    [0, 0.0061, -63],
+  ],
+  env: [
+    [12000, '#000004', '#000004', '#000004', 0, 1, 0],
+    [200, '#000004', '#0c0808', '#1a1414', 0, 1, 0],
+    [80, '#04030a', '#4a3430', '#7a5e50', 0.0012, 1, 0],
+    [30, '#2e2426', '#c09474', '#c49c7a', 0.004, 1, 0],
+    [0, '#a87c5c', '#e2be96', '#d6ae86', 0.008, 1, 0],
+  ],
+  clouds: [{ top: 34, bottom: 28, color: '#f0e6dc', shade: '#b8a090', amount: 0.25 }],
+  terrain: { kind: 'mars' },
+  sunGlow: ['#fff2e0', '#7aa6e6'],
+  particles: null,
+  keys: [
+    {
+      t: 0, alt: 9000, real: 0, speed: 5.4, pitch: 55, camDist: 7, sunElev: 42, gauge: 'うちゅう',
+      title: '{火星|かせい}に {着陸|ちゃくりく}しよう',
+      text: '{探査車|たんさしゃ}パーサビアランスと おなじ ルートで、{火星|かせい}の {地面|じめん}を めざすよ。「{恐怖|きょうふ}の 7{分間|ふんかん}」の はじまり！',
+    },
+    { t: 10, alt: 125, real: 1640, speed: 5.4, pitch: 60, gauge: '{突入|とつにゅう}' },
+    {
+      t: 16, alt: 45, real: 1706, speed: 2, pitch: 55, big: '1,300℃', gauge: '{熱|ねつ}で まっか',
+      title: '{熱|ねつ}で まっかに！',
+      text: '{空気|くうき}に ぶつかって、{熱|ねつ}を ふせぐ たて（ヒートシールド）は 1,300℃いじょうに なる。',
+    },
+    {
+      t: 25, alt: 11, real: 1866, speed: 0.45, pitch: 15, camDist: 14, chute: true, big: '−90℃', gauge: 'パラシュート',
+      title: 'パラシュートを ひらく',
+      text: '{音|おと}より はやい スピードで、{大|おお}きな パラシュートを ひらいた！ {下|した}に ジェゼロ・クレーターが {見|み}えてきた。',
+    },
+    {
+      t: 35, alt: 2.1, real: 2006, speed: 0.08, pitch: 25, camDist: 9, chute: false, jet: true, gauge: 'ロケット',
+      title: 'ロケットで ブレーキ',
+      text: 'パラシュートを きりはなして、ロケットを ふかしながら ゆっくり おりていく。',
+    },
+    {
+      t: 45, alt: 0.00095, real: 2046, speed: 0.00075, pitch: 8, camDist: 6, land: true, jet: false, big: '−63℃', gauge: '{着陸|ちゃくりく}',
+      title: '{着陸|ちゃくりく} せいこう！',
+      text: 'スカイクレーンで そっと おろして、{着陸|ちゃくりく}！ {赤|あか}い すなと {岩|いわ}の せかいへ ようこそ。ドラッグで まわりを {見|み}てみよう。',
+    },
+    { t: 57, alt: 0.00095, real: 2226, speed: 0, pitch: 6, sunElev: 30 },
+    {
+      t: 67, alt: 0.00095, real: 21626, speed: 0, pitch: 4, sunElev: 2, gauge: '{夕焼|ゆうや}け',
+      title: '{火星|かせい}の {夕焼|ゆうや}けは {青|あお}い！',
+      text: '{日|ひ}が しずむと、{太陽|たいよう}の まわりが {青|あお}く なる。こまかい すなぼこりが {青|あお}い {光|ひかり}を {太陽|たいよう}の まわりに あつめるからだよ。',
+    },
+    { t: 81, alt: 0.00095, real: 23126, speed: 0, pitch: 4, sunElev: -4 },
+  ],
+};
+
+export const DIVES: Readonly<Record<DiveId, DiveDef>> = {
+  jupiter: JUPITER,
+  saturn: SATURN,
+  venus: VENUS,
+  mars: MARS,
+};
+
+// ───────────────────────── 補間 ─────────────────────────
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** 高さ → 気圧・温度（気圧は対数で補間） */
+export function atmosphereAt(def: DiveDef, alt: number): { bar: number; celsius: number } {
+  const p = def.profile;
+  if (alt >= p[0][0]) return { bar: p[0][1], celsius: p[0][2] };
+  for (let i = 0; i < p.length - 1; i++) {
+    const [a0, p0, t0] = p[i];
+    const [a1, p1, t1] = p[i + 1];
+    if (alt <= a0 && alt >= a1) {
+      const k = (a0 - alt) / (a0 - a1);
+      const bar = Math.exp(lerp(Math.log(p0), Math.log(p1), k));
+      // 温度がわからない（とても高い所）区間は表示しない
+      const celsius = Number.isNaN(t0) || Number.isNaN(t1) ? NaN : lerp(t0, t1, k);
+      return { bar, celsius };
+    }
+  }
+  const last = p[p.length - 1];
+  return { bar: last[1], celsius: last[2] };
+}
+
+/** 単調な 3 次補間（Fritsch–Carlson）。高さが行き過ぎて戻ったりしない */
+function monotoneCubic(xs: readonly number[], ys: readonly number[], x: number): number {
+  const n = xs.length;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  const m: number[] = [d[0]];
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  m.push(d[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const tau = 3 / Math.sqrt(s);
+      m[i] = tau * a * d[i];
+      m[i + 1] = tau * b * d[i];
+    }
+  }
+  let i = 0;
+  while (x > xs[i + 1]) i++;
+  const h = xs[i + 1] - xs[i];
+  const t = (x - xs[i]) / h;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1]
+  );
+}
+
+export interface DiveState {
+  alt: number;
+  real: number;
+  speed: number;
+  pitch: number;
+  sunElev: number;
+  /** 直近の字幕つきキー */
+  captionIndex: number;
+  /** 深さゲージの位置（キーの番号を実数にしたもの） */
+  gaugePos: number;
+  guess: boolean;
+  done: boolean;
+  /** 最後に通りすぎたキーの番号 */
+  keyIndex: number;
+  camDist: number;
+  chute: boolean;
+  jet: boolean;
+  land: boolean;
+}
+
+/** 体験の時間 t [秒] での状態 */
+export function diveStateAt(def: DiveDef, t: number): DiveState {
+  const k = def.keys;
+  const ts = k.map((x) => x.t);
+  // 高い所は対数的に縮めると、宇宙からの接近がなめらかになる
+  const sAlt = k.map((x) => Math.sign(x.alt) * Math.log1p(Math.abs(x.alt)));
+  const s = monotoneCubic(ts, sAlt, t);
+  const alt = Math.sign(s) * Math.expm1(Math.abs(s));
+
+  let i = 0;
+  while (i < k.length - 2 && t > k[i + 1].t) i++;
+  const a = k[i];
+  const b = k[i + 1];
+  const f = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)));
+  let sunA = def.keys[0].sunElev ?? 40;
+  for (let j = 0; j <= i; j++) sunA = k[j].sunElev ?? sunA;
+  const sunB = b.sunElev ?? sunA;
+  let captionIndex = -1;
+  let keyIndex = 0;
+  let camDist = 7;
+  let chute = false;
+  let jet = false;
+  let land = false;
+  for (let j = 0; j < k.length; j++) {
+    if (t < k[j].t) break;
+    keyIndex = j;
+    if (k[j].title) captionIndex = j;
+    camDist = k[j].camDist ?? camDist;
+    chute = k[j].chute ?? chute;
+    jet = k[j].jet ?? jet;
+    land = k[j].land ?? land;
+  }
+  // カメラの距離は次のキーに向けてなめらかに変える
+  const nextDist = b.camDist ?? camDist;
+  return {
+    alt,
+    real: lerp(a.real, b.real, f),
+    speed: lerp(a.speed, b.speed, f),
+    pitch: lerp(a.pitch, b.pitch, f),
+    sunElev: lerp(sunA, sunB, f),
+    captionIndex,
+    gaugePos: i + f,
+    guess: !!(t >= a.t && a.guess),
+    done: t >= k[k.length - 1].t,
+    keyIndex,
+    camDist: lerp(camDist, nextDist, f * f),
+    chute,
+    jet,
+    land,
+  };
+}
+
+export interface EnvState {
+  skyTop: string;
+  skyHorizon: string;
+  fog: string;
+  fogDensity: number;
+  sun: number;
+  glow: number;
+}
+
+function mixHex(a: string, b: string, t: number): string {
+  const x = parseInt(a.slice(1), 16);
+  const y = parseInt(b.slice(1), 16);
+  const c = [16, 8, 0].map((sh) => Math.round(lerp((x >> sh) & 255, (y >> sh) & 255, t)));
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/** 高さ → 空・もや・光の状態 */
+export function envAt(def: DiveDef, alt: number): EnvState {
+  const e = def.env;
+  const pick = (p: EnvPoint): EnvState => ({ skyTop: p[1], skyHorizon: p[2], fog: p[3], fogDensity: p[4], sun: p[5], glow: p[6] });
+  if (alt >= e[0][0]) return pick(e[0]);
+  for (let i = 0; i < e.length - 1; i++) {
+    const a = e[i];
+    const b = e[i + 1];
+    if (alt <= a[0] && alt >= b[0]) {
+      const f = (a[0] - alt) / (a[0] - b[0]);
+      return {
+        skyTop: mixHex(a[1], b[1], f),
+        skyHorizon: mixHex(a[2], b[2], f),
+        fog: mixHex(a[3], b[3], f),
+        fogDensity: lerp(a[4], b[4], f),
+        sun: lerp(a[5], b[5], f),
+        glow: lerp(a[6], b[6], f),
+      };
+    }
+  }
+  return pick(e[e.length - 1]);
+}
+
+/** 大気圏突入で空気が光る強さ（0–1） */
+export function plasmaAt(def: DiveDef, alt: number): number {
+  const [top, bottom] = def.entry;
+  if (alt > top || alt < bottom) return 0;
+  const x = (top - alt) / (top - bottom);
+  return Math.sin(Math.PI * Math.pow(x, 0.7));
+}

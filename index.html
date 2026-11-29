@@ -99,6 +99,44 @@
     <div id="explore" class="explore" hidden>
       <canvas id="ex-canvas"></canvas>
       <canvas id="ex-canvas3d" hidden></canvas>
+      <canvas id="ex-dive" hidden></canvas>
+      <div id="dive-hud" class="dive-hud" hidden>
+        <div id="dv-plasma" class="dv-plasma"></div>
+        <div id="dv-heat" class="dv-heat"></div>
+        <div id="dv-flash" class="dv-flash"></div>
+        <div class="dv-depth" aria-hidden="true">
+          <div class="dv-track"></div>
+          <div id="dv-marks" class="dv-marks"></div>
+          <div id="dv-marker" class="dv-marker"></div>
+        </div>
+        <dl class="dv-gauges">
+          <div><dt>たかさ</dt><dd id="dv-alt"></dd></div>
+          <div><dt><ruby>気圧<rt>きあつ</rt></ruby></dt><dd><span id="dv-p"></span><small id="dv-p2"></small></dd></div>
+          <div><dt>おんど</dt><dd id="dv-temp"></dd></div>
+          <div><dt>はやさ</dt><dd id="dv-speed"></dd></div>
+          <div><dt>ほんとうの じかん</dt><dd id="dv-time"></dd></div>
+        </dl>
+        <div id="dv-guess" class="dv-guess" hidden>もしもの せかい</div>
+        <div id="dv-big" class="dv-big"></div>
+        <div id="dv-caption" class="dv-caption">
+          <div id="dv-cap-title" class="dv-cap-title"></div>
+          <p id="dv-cap-text"></p>
+        </div>
+        <div class="dv-controls">
+          <button type="button" id="dv-play" aria-label="とめる">⏸</button>
+          <button type="button" id="dv-skip">つぎへ ▶▶</button>
+          <button type="button" id="dv-replay" aria-label="さいしょから">↺</button>
+          <button type="button" id="dv-sound" aria-label="おと">🔊</button>
+        </div>
+        <div id="dv-end" class="dv-end" hidden>
+          <div class="dv-end-title">たんけん せいこう！</div>
+          <div class="dv-end-buttons">
+            <button type="button" id="dv-again">↺ もういちど</button>
+            <button type="button" id="dv-inside" class="primary">🔍 なかを のぞく</button>
+            <button type="button" id="dv-exit">🚀 うちゅうへ もどる</button>
+          </div>
+        </div>
+      </div>
       <div class="ex-top">
         <button type="button" id="ex-back" class="ex-back">← うちゅうへ もどる</button>
         <h2 id="ex-title" class="ex-title"></h2>

@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { getBody } from '../src/data/bodies';
+import { altitudeText, elapsedText, pressureText, speedText } from '../src/explore/dive';
+import { DIVES, atmosphereAt, diveStateAt, envAt, plasmaAt } from '../src/explore/dives';
+import { TEXTURE_KEYS } from '../src/scene/textureRecipes';
+import { NASA_TEXTURES } from '../src/scene/textures';
+
+describe('降下体験のデータ', () => {
+  for (const def of Object.values(DIVES)) {
+    describe(def.id, () => {
+      it('キーは時間順で、高さは下がっていくだけ', () => {
+        for (let i = 1; i < def.keys.length; i++) {
+          expect(def.keys[i].t).toBeGreaterThan(def.keys[i - 1].t);
+          expect(def.keys[i].alt).toBeLessThanOrEqual(def.keys[i - 1].alt);
+          expect(def.keys[i].real).toBeGreaterThanOrEqual(def.keys[i - 1].real);
+        }
+      });
+
+      it('補間しても高さが戻ったり、行きすぎたりしない', () => {
+        const end = def.keys[def.keys.length - 1].t;
+        let prev = Infinity;
+        for (let t = 0; t <= end; t += 0.05) {
+          const s = diveStateAt(def, t);
+          expect(s.alt).toBeLessThanOrEqual(prev + 1e-9);
+          expect(s.alt).toBeGreaterThanOrEqual(def.keys[def.keys.length - 1].alt - 1e-6);
+          prev = s.alt;
+        }
+        expect(diveStateAt(def, end + 1).done).toBe(true);
+      });
+
+      it('下へ行くほど気圧が高くなる', () => {
+        let prev = 0;
+        for (let alt = def.profile[0][0]; alt >= def.profile[def.profile.length - 1][0]; alt -= 1) {
+          const { bar } = atmosphereAt(def, alt);
+          expect(bar).toBeGreaterThanOrEqual(prev);
+          prev = bar;
+        }
+      });
+
+      it('字幕のあるキーには本文がある', () => {
+        for (const k of def.keys) if (k.title) expect(k.text?.length ?? 0).toBeGreaterThan(10);
+      });
+
+      it('使うテクスチャがある', () => {
+        const keys = [def.texture, def.rings?.texture].filter(Boolean) as string[];
+        for (const k of keys) expect(NASA_TEXTURES.has(k) || TEXTURE_KEYS.includes(k)).toBe(true);
+        expect(getBody(def.id).radiusKm).toBeGreaterThan(0);
+      });
+
+      it('空の状態がとれる', () => {
+        const e = envAt(def, 0);
+        expect(e.skyTop).toMatch(/^#[0-9a-f]{6}$/);
+        expect(plasmaAt(def, def.entry[0] + 1)).toBe(0);
+        expect(plasmaAt(def, (def.entry[0] + def.entry[1]) / 2)).toBeGreaterThan(0.5);
+      });
+    });
+  }
+});
+
+describe('観測にもとづく値', () => {
+  it('木星：ガリレオ探査機の最後（約 22 気圧・150℃）', () => {
+    const a = atmosphereAt(DIVES.jupiter, -150);
+    expect(a.bar).toBeCloseTo(22, 0);
+    expect(a.celsius).toBeCloseTo(152, 0);
+  });
+
+  it('金星の地面：92 気圧・465℃', () => {
+    const a = atmosphereAt(DIVES.venus, 0);
+    expect(a.bar).toBeCloseTo(92, 6);
+    expect(a.celsius).toBeCloseTo(465, 6);
+  });
+
+  it('金星の高さ 50 km は地球とほぼ同じ気圧', () => {
+    expect(atmosphereAt(DIVES.venus, 50).bar).toBeCloseTo(1.07, 2);
+  });
+
+  it('火星の地面：0.006 気圧', () => {
+    expect(atmosphereAt(DIVES.mars, 0).bar).toBeCloseTo(0.0061, 4);
+  });
+
+  it('火星の着陸は突入から約 7 分', () => {
+    const keys = DIVES.mars.keys;
+    const entry = keys.find((k) => k.alt === 125)!;
+    const land = keys.find((k) => k.land)!;
+    expect((land.real - entry.real) / 60).toBeCloseTo(6.8, 0);
+  });
+});
+
+describe('表示の文字', () => {
+  it('気圧を地球とくらべる', () => {
+    expect(pressureText(92).sub).toBe('{地球|ちきゅう}の 92{倍|ばい}');
+    expect(pressureText(1).sub).toBe('{地球|ちきゅう}と おなじくらい');
+    expect(pressureText(0.0061).sub).toBe('{地球|ちきゅう}の 164ぶんの1');
+    expect(pressureText(1e-9).main).toBe('ほぼ 0');
+  });
+
+  it('高さ・速さ・時間', () => {
+    expect(altitudeText(DIVES.jupiter, -150, false)).toBe('{雲|くも}の {下|した} 150 km');
+    expect(altitudeText(DIVES.venus, 0.5, false)).toBe('{地面|じめん}まで 500 m');
+    expect(altitudeText(DIVES.venus, 0.00095, true)).toBe('{着陸|ちゃくりく}！');
+    expect(speedText(47)).toBe('{秒速|びょうそく} 47 km');
+    expect(speedText(0.1)).toBe('{時速|じそく} 360 km');
+    expect(elapsedText(3456)).toBe('57{分|ふん}36{秒|びょう}');
+  });
+});

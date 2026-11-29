@@ -3,6 +3,8 @@ import type { TextureFactory } from '../scene/textures';
 import { nameHtml, ruby } from '../ui/ruby';
 import { experienceFor, type ExploreMode, type Visit } from './content';
 import { Cutaway } from './cutaway';
+import { DiveScene } from './dive';
+import { DIVES, type DiveId } from './dives';
 import { createPainter, type VisitPainter } from './painter';
 
 function $(id: string): HTMLElement {
@@ -37,6 +39,8 @@ export class Explorer {
   private canvas3d = $('ex-canvas3d') as HTMLCanvasElement;
   private ctx = this.canvas2d.getContext('2d')!;
   private cutaway: Cutaway;
+  private dive: DiveScene;
+  private canvasDive = $('ex-dive') as HTMLCanvasElement;
   private painter: VisitPainter | null = null;
   private visit: Visit | null = null;
   private bodyId = '';
@@ -50,6 +54,11 @@ export class Explorer {
 
   constructor(textures: TextureFactory) {
     this.cutaway = new Cutaway(this.canvas3d, textures);
+    this.dive = new DiveScene(this.canvasDive, textures);
+    this.dive.host = {
+      onInside: () => this.open(this.bodyId, 'inside'),
+      onExit: () => this.close(),
+    };
     $('ex-back').addEventListener('click', () => this.close());
     $('ex-prev').addEventListener('click', () => this.go(this.step - 1));
     $('ex-next').addEventListener('click', () => {
@@ -62,6 +71,7 @@ export class Explorer {
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       if (e.code === 'Escape') this.close();
+      else if (this.root.dataset.view === 'dive') return;
       else if (e.code === 'ArrowRight' || e.code === 'Space') this.go(this.step + 1);
       else if (e.code === 'ArrowLeft') this.go(this.step - 1);
       else return;
@@ -83,6 +93,10 @@ export class Explorer {
     this.root.hidden = false;
     this.root.dataset.mode = mode;
     this.renderTabs();
+    this.dive.stop();
+    this.canvasDive.hidden = true;
+    $('dive-hud').hidden = true;
+    this.root.dataset.view = mode === 'inside' ? 'inside' : 'visit';
 
     if (mode === 'inside' && ex.inside) {
       this.visit = null;
@@ -111,13 +125,28 @@ export class Explorer {
     const visit = mode === 'rings' ? ex.rings : ex.visit;
     if (!visit) return;
     this.cutaway.stop();
+    $('ex-title').innerHTML = ruby(visit.title);
+
+    if (visit.dive && visit.scene in DIVES) {
+      // 3D の降下体験
+      this.root.dataset.view = 'dive';
+      this.visit = null;
+      this.painter = null;
+      this.stopLoop();
+      this.canvas2d.hidden = true;
+      this.canvas3d.hidden = true;
+      this.canvasDive.hidden = false;
+      $('dive-hud').hidden = false;
+      this.dive.start(DIVES[visit.scene as DiveId], !!ex.inside);
+      return;
+    }
+
     this.visit = visit;
-    this.painter = createPainter(visit.scene);
+    this.painter = createPainter(visit.scene as 'rings' | 'moon');
     this.canvas3d.hidden = true;
     this.canvas2d.hidden = false;
     $('ex-legend').hidden = true;
     $('ex-nav').hidden = false;
-    $('ex-title').innerHTML = ruby(visit.title);
     const facts = $('ex-facts');
     facts.replaceChildren();
     for (const [icon, label, value] of visit.facts) {
@@ -137,6 +166,7 @@ export class Explorer {
     this.root.hidden = true;
     this.stopLoop();
     this.cutaway.stop();
+    this.dive.stop();
     this.onClose?.();
   }
 

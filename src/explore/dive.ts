@@ -1,0 +1,1089 @@
+/**
+ * 惑星への降下体験（三人称）。
+ * 宇宙飛行士を原点に置き、惑星・雲・地面の方を動かす（浮動原点）。単位は km。
+ */
+import {
+  AdditiveBlending,
+  AmbientLight,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  HemisphereLight,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Line,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PointLight,
+  Points,
+  PointsMaterial,
+  Quaternion,
+  RingGeometry,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  CanvasTexture,
+  CircleGeometry,
+  RepeatWrapping,
+  Vector3,
+  WebGLRenderer,
+  FogExp2,
+} from 'three';
+import { getBody } from '../data/bodies';
+import { mulberry32, fbm } from '../scene/noise';
+import { createAtmosphereMaterial } from '../scene/shaders';
+import type { TextureFactory } from '../scene/textures';
+import { ruby } from '../ui/ruby';
+import { Astronaut } from './astronaut';
+import { DiveAudio } from './diveAudio';
+import { atmosphereAt, diveStateAt, envAt, plasmaAt, type DiveDef, type DiveState } from './dives';
+import { buildTerrain, type TerrainHeight } from './terrain';
+
+const UP = new Vector3(0, 1, 0);
+
+function $(id: string): HTMLElement {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`#${id} not found`);
+  return el;
+}
+
+function smooth(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+function fmt(n: number, digits = 0): string {
+  return n.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+}
+
+// ───────────────────────── 表示用の文字 ─────────────────────────
+
+export function altitudeText(def: DiveDef, alt: number, landed: boolean): string {
+  if (def.datum === 'ground') {
+    if (landed || alt < 0.0012) return '{着陸|ちゃくりく}！';
+    if (alt < 1) return `{地面|じめん}まで ${fmt(alt * 1000)} m`;
+    return `{地面|じめん}まで ${fmt(alt, alt < 10 ? 1 : 0)} km`;
+  }
+  const a = Math.abs(alt);
+  const v = `${fmt(a, a < 10 ? 1 : 0)} km`;
+  return alt >= 0 ? `{雲|くも}の {上|うえ} ${v}` : `{雲|くも}の {下|した} ${v}`;
+}
+
+export function pressureText(bar: number): { main: string; sub: string } {
+  if (bar < 1e-4) return { main: 'ほぼ 0', sub: 'うちゅうと おなじ' };
+  const main = bar < 0.01 ? bar.toPrecision(2) : bar < 10 ? fmt(bar, 2) : fmt(bar);
+  let sub: string;
+  if (bar >= 1.5) sub = `{地球|ちきゅう}の ${fmt(bar)}{倍|ばい}`;
+  else if (bar > 0.67) sub = '{地球|ちきゅう}と おなじくらい';
+  else sub = `{地球|ちきゅう}の ${fmt(1 / bar)}ぶんの1`;
+  return { main: `${main} {気圧|きあつ}`, sub };
+}
+
+export function speedText(kms: number): string {
+  if (kms <= 0) return 'とまっている';
+  if (kms >= 1) return `{秒速|びょうそく} ${fmt(kms, kms < 10 ? 1 : 0)} km`;
+  return `{時速|じそく} ${fmt(kms * 3600)} km`;
+}
+
+export function elapsedText(sec: number): string {
+  const s = Math.max(0, sec);
+  if (s < 60) return `${fmt(s)}{秒|びょう}`;
+  if (s < 3600) return `${Math.floor(s / 60)}{分|ふん}${Math.floor(s % 60)}{秒|びょう}`;
+  return `${Math.floor(s / 3600)}{時間|じかん}${Math.floor((s % 3600) / 60)}{分|ふん}`;
+}
+
+// ───────────────────────── 雲のスプライト ─────────────────────────
+
+function puffTexture(): CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size - 0.5;
+      const v = (y + 0.5) / size - 0.5;
+      const r = Math.sqrt(u * u + v * v) * 2;
+      const n = fbm(u * 5 + 3, v * 5 + 7, 0.5, 5, 9);
+      const a = Math.max(0, Math.min(1, (1 - r) * 1.6 * (0.45 + n)));
+      const o = (y * size + x) * 4;
+      // 上側（光の当たる側）を少し明るく
+      const shade = 200 + 55 * Math.max(0, Math.min(1, 0.6 - v * 1.2 + (n - 0.5)));
+      img.data[o] = shade;
+      img.data[o + 1] = shade;
+      img.data[o + 2] = shade;
+      img.data[o + 3] = Math.round(Math.pow(a, 1.3) * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** くり返しても継ぎ目の出ないノイズ（雲の海の細かい模様用） */
+function tileNoise(x: number, y: number, period: number, seed: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const h = (a: number, b: number) => {
+    const ax = ((a % period) + period) % period;
+    const by = ((b % period) + period) % period;
+    let n = Math.imul(ax, 374761393) ^ Math.imul(by, 668265263) ^ Math.imul(seed, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * u;
+  const b = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * u;
+  return a + (b - a) * v;
+}
+
+function deckTexture(color: string, shade: string): CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const a = new Color(shade);
+  const b = new Color(color);
+  const tmp = new Color();
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let n = 0;
+      let amp = 1;
+      let norm = 0;
+      for (let o = 0; o < 6; o++) {
+        const p = 4 << o;
+        // 東西方向（x）に少し引きのばした模様
+        n += amp * tileNoise((x / size) * p, (y / size) * p * 2, p, 7 + o);
+        norm += amp;
+        amp *= 0.5;
+      }
+      n /= norm;
+      const t = Math.min(1, Math.max(0, (n - 0.25) * 1.5));
+      tmp.copy(a).lerp(b, t);
+      const o = (y * size + x) * 4;
+      img.data[o] = tmp.r * 255;
+      img.data[o + 1] = tmp.g * 255;
+      img.data[o + 2] = tmp.b * 255;
+      img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** 雲のてっぺんの「雲の海」。惑星の丸みに合わせて端を下げる */
+function deckMaterial(map: CanvasTexture, planetRadius: number): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uMap: { value: map },
+      uR: { value: planetRadius },
+      uOffset: { value: 0 },
+      uLight: { value: 1 },
+      uOpacity: { value: 1 },
+      uFogColor: { value: new Color() },
+      uFogDensity: { value: 0 },
+      uEdge: { value: 6000 },
+    },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      uniform float uR;
+      varying vec2 vXZ;
+      varying float vDepth;
+      void main() {
+        vec3 p = position;
+        float r2 = dot(p.xz, p.xz);
+        p.y -= r2 / (2.0 * uR);
+        vXZ = p.xz;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform sampler2D uMap;
+      uniform float uOffset, uLight, uOpacity, uFogDensity, uEdge;
+      uniform vec3 uFogColor;
+      varying vec2 vXZ;
+      varying float vDepth;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec2 p = vXZ + vec2(uOffset, 0.0);
+        vec3 a = texture2D(uMap, p / 420.0).rgb;
+        vec3 b = texture2D(uMap, p / 37.0 + 0.31).rgb;
+        vec3 col = mix(a, b, 0.45);
+        // しま模様（東西にのびる帯）
+        col *= 0.86 + 0.14 * sin(vXZ.y / 260.0) + 0.06 * sin(vXZ.y / 61.0 + 1.3);
+        col *= uLight;
+        float f = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);
+        col = mix(col, uFogColor, clamp(f, 0.0, 1.0));
+        float edge = 1.0 - smoothstep(uEdge * 0.55, uEdge, length(vXZ));
+        gl_FragColor = vec4(col, uOpacity * edge);
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+function cloudMaterial(map: CanvasTexture): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uMap: { value: map },
+      uFogColor: { value: new Color() },
+      uFogDensity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute vec3 aCenter;
+      attribute float aSize;
+      attribute vec3 aColor;
+      attribute float aAlpha;
+      attribute float aRot;
+      attribute float aStretch;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vDepth;
+      void main() {
+        vUv = uv;
+        vColor = aColor;
+        vAlpha = aAlpha;
+        vec4 mv = viewMatrix * vec4(aCenter, 1.0);
+        float c = cos(aRot), s = sin(aRot);
+        vec2 q = position.xy * vec2(aStretch, 1.0);
+        vec2 p = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+        mv.xy += p * aSize;
+        vDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform sampler2D uMap;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vDepth;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec4 t = texture2D(uMap, vUv);
+        float a = t.a * vAlpha;
+        if (a < 0.003) discard;
+        vec3 col = vColor * t.rgb;
+        float f = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);
+        col = mix(col, uFogColor, clamp(f, 0.0, 1.0));
+        gl_FragColor = vec4(col, a);
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+function skyMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uTop: { value: new Color() },
+      uHorizon: { value: new Color() },
+      uBelow: { value: new Color() },
+      uSunDir: { value: new Vector3(0, 1, 0) },
+      uGlow: { value: new Color() },
+      uGlowStrength: { value: 0 },
+      uDisk: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform vec3 uTop, uHorizon, uBelow, uSunDir, uGlow;
+      uniform float uGlowStrength, uDisk;
+      varying vec3 vDir;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 col = mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.55));
+        col = mix(col, uBelow, smoothstep(0.0, -0.25, h));
+        float mu = max(dot(d, uSunDir), 0.0);
+        col += uGlow * (pow(mu, 6.0) * 0.6 + pow(mu, 60.0) * 1.2) * uGlowStrength;
+        col = mix(col, vec3(1.0, 0.99, 0.95), smoothstep(0.99955, 0.9997, mu) * uDisk);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+    side: BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+}
+
+function plasmaMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { uI: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vP;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vV = normalize(-mv.xyz);
+        vP = position;
+        gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform float uI, uTime;
+      varying vec3 vN, vV, vP;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float rim = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        // 進む方向（下側）ほど明るい衝撃波
+        float front = smoothstep(0.0, -0.004, vP.y);
+        float flick = 0.85 + 0.15 * sin(uTime * 40.0 + vP.x * 3000.0);
+        float a = (pow(rim, 1.6) * 0.8 + front * 0.6) * uI * flick;
+        vec3 col = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.95, 0.8), front);
+        gl_FragColor = vec4(col * a, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+  });
+}
+
+interface Sprite {
+  layer: number;
+  fx: number;
+  fz: number;
+  fy: number;
+  size: number;
+  box: number;
+  rot: number;
+  spin: number;
+  stretch: number;
+}
+
+/** 体験の終わりや操作のためのコールバック */
+export interface DiveHost {
+  onInside: (() => void) | null;
+  onExit: () => void;
+}
+
+export class DiveScene {
+  private renderer: WebGLRenderer | null = null;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(62, 1, 1e-5, 2e6);
+  private world = new Group();
+  private sky = new Mesh(new SphereGeometry(5e5, 32, 16), skyMaterial());
+  private stars: Points;
+  private sun = new DirectionalLight(0xffffff, 2.5);
+  private hemi = new HemisphereLight(0xffffff, 0x000000, 0.6);
+  private ambient = new AmbientLight(0xffffff, 0.08);
+  private flashLight = new PointLight(0xc8dcff, 0, 0, 0);
+  private astronaut = new Astronaut();
+  private plasma = new Mesh(new SphereGeometry(0.0034, 32, 16), plasmaMaterial());
+  private streaks: LineSegments<BufferGeometry, LineBasicMaterial>;
+  private streakPts: Float32Array;
+  private bolt: Line<BufferGeometry, LineBasicMaterial>;
+  private planet: Mesh<SphereGeometry, MeshStandardMaterial> | null = null;
+  private atmo: Mesh<SphereGeometry, ShaderMaterial> | null = null;
+  private rings: Mesh<RingGeometry, MeshBasicMaterial> | null = null;
+  private terrain: Group | null = null;
+  private terrainHeight: TerrainHeight | null = null;
+  private clouds: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
+  private deck: Mesh<CircleGeometry, ShaderMaterial> | null = null;
+  private deckTop = 0;
+  private sprites: Sprite[] = [];
+  private puff = puffTexture();
+  private audio = new DiveAudio();
+  private def: DiveDef | null = null;
+  private running = false;
+  private playing = true;
+  private t = 0;
+  private last = 0;
+  private time = 0;
+  private prevAlt = 0;
+  private yaw = 0;
+  private pitchOffset = 0;
+  private dragging = false;
+  private lx = 0;
+  private ly = 0;
+  private wind = 0;
+  private flash = 0;
+  private nextFlash = 3;
+  private boltAge = 9;
+  private lastKey = -1;
+  private lastCaption = -2;
+  private landedSound = false;
+  private lowDetail: boolean;
+  private hudTimer = 0;
+  private sunDir = new Vector3();
+  private tmp = new Vector3();
+  host: DiveHost | null = null;
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private textures: TextureFactory,
+  ) {
+    this.lowDetail = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700;
+    this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.ambient, this.flashLight);
+    this.sky.renderOrder = -10;
+    this.sky.frustumCulled = false;
+    this.scene.add(this.world);
+    this.scene.add(this.astronaut.root);
+    this.plasma.scale.set(1, 1.35, 1);
+    this.plasma.position.y = -0.0008;
+    this.plasma.renderOrder = 5;
+    this.plasma.frustumCulled = false;
+    this.scene.add(this.plasma);
+
+    // 星
+    const rnd = mulberry32(42);
+    const sp = new Float32Array(2400 * 3);
+    for (let i = 0; i < 2400; i++) {
+      const u = rnd() * 2 - 1;
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(1 - u * u);
+      sp.set([Math.cos(a) * r * 4e5, u * 4e5, Math.sin(a) * r * 4e5], i * 3);
+    }
+    const sg = new BufferGeometry();
+    sg.setAttribute('position', new BufferAttribute(sp, 3));
+    this.stars = new Points(sg, new PointsMaterial({ size: 1.6, sizeAttenuation: false, color: 0xffffff, transparent: true, fog: false, depthWrite: false }));
+    this.stars.frustumCulled = false;
+    this.stars.renderOrder = -9;
+    this.scene.add(this.stars);
+
+    // 雨・氷・火花のすじ
+    const N = 320;
+    this.streakPts = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) this.streakPts.set([(rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.06], i * 3);
+    const lg = new BufferGeometry();
+    lg.setAttribute('position', new BufferAttribute(new Float32Array(N * 6), 3));
+    this.streaks = new LineSegments(lg, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    this.streaks.frustumCulled = false;
+    this.scene.add(this.streaks);
+
+    // いなずま
+    this.bolt = new Line(
+      new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(16 * 3), 3)),
+      new LineBasicMaterial({ color: 0xeef4ff, transparent: true, opacity: 0, fog: false, blending: AdditiveBlending }),
+    );
+    this.bolt.frustumCulled = false;
+    this.scene.add(this.bolt);
+
+    this.scene.fog = new FogExp2(0x000000, 0);
+
+    canvas.addEventListener('pointerdown', (e) => {
+      this.dragging = true;
+      this.lx = e.clientX;
+      this.ly = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.dragging) return;
+      this.yaw -= (e.clientX - this.lx) * 0.006;
+      this.pitchOffset = Math.max(-80, Math.min(80, this.pitchOffset + (e.clientY - this.ly) * 0.25));
+      this.lx = e.clientX;
+      this.ly = e.clientY;
+    });
+    const end = () => (this.dragging = false);
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+
+    $('dv-play').addEventListener('click', () => this.setPlaying(!this.playing));
+    $('dv-skip').addEventListener('click', () => this.skip());
+    $('dv-replay').addEventListener('click', () => this.restart());
+    $('dv-again').addEventListener('click', () => this.restart());
+    $('dv-sound').addEventListener('click', () => {
+      this.audio.setMuted(!this.audio.muted);
+      $('dv-sound').textContent = this.audio.muted ? '🔇' : '🔊';
+    });
+    $('dv-inside').addEventListener('click', () => this.host?.onInside?.());
+    $('dv-exit').addEventListener('click', () => this.host?.onExit());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.running) this.setPlaying(false);
+    });
+  }
+
+  private ensureRenderer(): WebGLRenderer {
+    if (!this.renderer) {
+      this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, logarithmicDepthBuffer: true });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowDetail ? 1.25 : 1.75));
+    }
+    return this.renderer;
+  }
+
+  /** 体験を始める（クリックの中で呼ぶこと：音を出すため） */
+  start(def: DiveDef, hasInside: boolean): void {
+    this.ensureRenderer();
+    if (this.def?.id !== def.id) this.build(def);
+    this.def = def;
+    $('dv-inside').hidden = !hasInside;
+    this.audio.start();
+    this.restart();
+    if (!this.running) {
+      this.running = true;
+      this.last = performance.now();
+      requestAnimationFrame(this.loop);
+    }
+  }
+
+  stop(): void {
+    this.running = false;
+    this.audio.stop();
+  }
+
+  private restart(): void {
+    this.t = 0;
+    this.yaw = 0;
+    this.pitchOffset = 0;
+    this.lastKey = -1;
+    this.lastCaption = -2;
+    this.landedSound = false;
+    this.prevAlt = this.def ? diveStateAt(this.def, 0).alt : 0;
+    $('dv-end').hidden = true;
+    this.setPlaying(true);
+  }
+
+  private setPlaying(p: boolean): void {
+    this.playing = p;
+    $('dv-play').textContent = p ? '⏸' : '▶';
+    $('dv-play').setAttribute('aria-label', p ? 'とめる' : 'うごかす');
+  }
+
+  /** 次の字幕まで進める */
+  private skip(): void {
+    if (!this.def) return;
+    const next = this.def.keys.find((k) => k.title && k.t > this.t + 0.05);
+    this.t = next ? next.t : this.def.keys[this.def.keys.length - 1].t;
+    this.prevAlt = diveStateAt(this.def, this.t).alt;
+  }
+
+  // ───────────────────────── 組み立て ─────────────────────────
+
+  private build(def: DiveDef): void {
+    for (const o of [this.planet, this.atmo, this.rings, this.terrain, this.deck]) if (o) this.world.remove(o);
+    if (this.clouds) this.scene.remove(this.clouds);
+
+    const body = getBody(def.id);
+    // 観測地点の真上が +Y になるように、惑星の北極を傾ける（北は -Z 側）
+    const lat = (def.latitudeDeg * Math.PI) / 180;
+    const localPole = new Vector3(0, Math.sin(lat), -Math.cos(lat));
+    const orient = new Quaternion().setFromUnitVectors(UP, localPole);
+
+    const R = def.radiusKm;
+    const mat = new MeshStandardMaterial({ color: new Color(body.color), roughness: 1 });
+    this.planet = new Mesh(new SphereGeometry(R, 256, 128), mat);
+    this.planet.position.set(0, -R, 0);
+    this.planet.quaternion.copy(orient);
+    this.planet.frustumCulled = false;
+    this.textures.get(def.texture).then((t) => {
+      mat.map = t;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+    });
+    this.world.add(this.planet);
+
+    this.atmo = new Mesh(new SphereGeometry(R * 1.012, 128, 64), createAtmosphereMaterial(def.atmosphereColor, 1.2));
+    this.atmo.position.copy(this.planet.position);
+    this.atmo.frustumCulled = false;
+    this.world.add(this.atmo);
+
+    this.rings = null;
+    if (def.rings) {
+      const { innerKm: a, outerKm: b } = def.rings;
+      const geo = new RingGeometry(a, b, 512, 2);
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - a) / (b - a), 0.5);
+      geo.rotateX(-Math.PI / 2);
+      const rm = new MeshBasicMaterial({ transparent: true, side: DoubleSide, depthWrite: false, fog: false, opacity: 0 });
+      this.rings = new Mesh(geo, rm);
+      this.rings.position.copy(this.planet.position);
+      this.rings.quaternion.copy(orient);
+      this.rings.frustumCulled = false;
+      this.textures.get(def.rings.texture).then((t) => {
+        rm.map = t;
+        rm.needsUpdate = true;
+      });
+      this.world.add(this.rings);
+    }
+
+    this.terrain = null;
+    this.terrainHeight = null;
+    if (def.terrain) {
+      const { group, height } = buildTerrain(def.terrain.kind, R, this.lowDetail);
+      this.terrain = group;
+      this.terrainHeight = height;
+      this.world.add(group);
+    }
+
+    // 雲の海（いちばん上の雲の層）
+    this.deck = null;
+    const topLayer = def.clouds[0];
+    if (topLayer && topLayer.amount >= 0.8) {
+      const dm = deckMaterial(deckTexture(topLayer.color, topLayer.shade), R);
+      const dgeo = new CircleGeometry(6000, 160, 0, Math.PI * 2);
+      dgeo.rotateX(-Math.PI / 2);
+      this.deck = new Mesh(dgeo, dm);
+      this.deck.position.y = topLayer.top - 4;
+      this.deck.frustumCulled = false;
+      this.deck.renderOrder = 2;
+      this.deckTop = topLayer.top;
+      this.world.add(this.deck);
+    }
+
+    // 雲のスプライト
+    const rnd = mulberry32(def.id.length * 977);
+    this.sprites = [];
+    const base = this.lowDetail ? 230 : 420;
+    def.clouds.forEach((layer, li) => {
+      const n = Math.round(base * layer.amount);
+      for (let i = 0; i < n; i++) {
+        const size = 0.12 * Math.pow(18 / 0.12, Math.pow(rnd(), 0.7));
+        this.sprites.push({
+          layer: li,
+          fx: rnd(),
+          fz: rnd(),
+          fy: rnd(),
+          size,
+          box: Math.min(140, Math.max(0.8, size * 6)),
+          rot: (rnd() - 0.5) * 0.5,
+          spin: (rnd() - 0.5) * 0.03,
+          stretch: 1.3 + rnd() * 1.4,
+        });
+      }
+    });
+    const count = this.sprites.length;
+    const geo = new InstancedBufferGeometry();
+    const plane = new PlaneGeometry(1, 1);
+    geo.index = plane.index;
+    geo.setAttribute('position', plane.attributes.position);
+    geo.setAttribute('uv', plane.attributes.uv);
+    geo.setAttribute('aCenter', new InstancedBufferAttribute(new Float32Array(count * 3), 3));
+    geo.setAttribute('aSize', new InstancedBufferAttribute(new Float32Array(count), 1));
+    geo.setAttribute('aColor', new InstancedBufferAttribute(new Float32Array(count * 3), 3));
+    geo.setAttribute('aAlpha', new InstancedBufferAttribute(new Float32Array(count), 1));
+    geo.setAttribute('aRot', new InstancedBufferAttribute(new Float32Array(count), 1));
+    geo.setAttribute('aStretch', new InstancedBufferAttribute(new Float32Array(count), 1));
+    geo.instanceCount = count;
+    this.clouds = new Mesh(geo, cloudMaterial(this.puff));
+    this.clouds.frustumCulled = false;
+    this.clouds.renderOrder = 3;
+    this.scene.add(this.clouds);
+  }
+
+  // ───────────────────────── 毎フレーム ─────────────────────────
+
+  private loop = (now: number) => {
+    if (!this.running) return;
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.time += dt;
+    this.frame(dt);
+    requestAnimationFrame(this.loop);
+  };
+
+  private frame(dt: number): void {
+    const def = this.def;
+    const r = this.renderer;
+    if (!def || !r) return;
+    const end = def.keys[def.keys.length - 1].t;
+    if (this.playing) this.t = Math.min(end, this.t + dt);
+    const st = diveStateAt(def, this.t);
+    const env = envAt(def, st.alt);
+    const plasma = plasmaAt(def, st.alt);
+    const fallRate = dt > 0 && this.playing ? Math.max(0, (this.prevAlt - st.alt) / dt) : 0;
+    this.prevAlt = st.alt;
+
+    // 太陽の高さと、夕方の暗さ
+    const elev = (st.sunElev * Math.PI) / 180;
+    const day = smooth(-3, 12, st.sunElev);
+    const sunset = 1 - smooth(0, 18, st.sunElev);
+    this.sunDir.set(Math.sin(0.55) * Math.cos(elev), Math.sin(elev), Math.cos(0.55) * Math.cos(elev)).normalize();
+    const skyVis = Math.max(0, 1 - env.fogDensity / 0.02);
+
+    // 雲の中にいるか
+    let inCloud = 0;
+    let lightningLayer = -1;
+    def.clouds.forEach((c, i) => {
+      if (st.alt <= c.top && st.alt >= c.bottom) inCloud = Math.max(inCloud, c.amount > 0.5 ? 1 : 0.4);
+      if (c.lightning && st.alt <= c.top + 25 && st.alt >= c.bottom - 25) lightningLayer = i;
+    });
+
+    // ── 光と空
+    const glowCol = new Color('#ff5a1a');
+    const fogCol = new Color(env.fog).lerp(glowCol, env.glow * 0.55);
+    const top = new Color(env.skyTop).multiplyScalar(0.25 + 0.75 * day).lerp(glowCol, env.glow * 0.3);
+    const hor = new Color(env.skyHorizon).multiplyScalar(0.3 + 0.7 * day).lerp(glowCol, env.glow * 0.45);
+    if (sunset > 0 && def.datum === 'ground') hor.lerp(new Color(def.sunGlow[1]).multiplyScalar(0.35), sunset * 0.4 * (1 - st.alt / 50));
+    const sky = this.sky.material.uniforms;
+    sky.uTop.value.copy(top);
+    sky.uHorizon.value.copy(hor);
+    sky.uBelow.value.copy(fogCol);
+    sky.uSunDir.value.copy(this.sunDir);
+    sky.uGlow.value.set(def.sunGlow[0]).lerp(new Color(def.sunGlow[1]), sunset);
+    sky.uGlowStrength.value = skyVis * (0.5 + sunset * 1.2) * smooth(-6, 0, st.sunElev);
+    sky.uDisk.value = skyVis * smooth(-1.5, 0.5, st.sunElev);
+    (this.stars.material as PointsMaterial).opacity = skyVis * Math.max(0, 1 - (top.r + top.g + top.b) * 1.6);
+
+    const scene = this.scene;
+    (scene.fog as FogExp2).color.copy(fogCol);
+    (scene.fog as FogExp2).density = env.fogDensity;
+    r.setClearColor(fogCol);
+
+    const sunI = env.sun * day;
+    this.sun.position.copy(this.sunDir).multiplyScalar(100);
+    this.sun.color.set('#ffffff').lerp(new Color(env.skyHorizon), 0.35 * (1 - env.sun)).lerp(new Color('#ffb070'), sunset * 0.6);
+    this.sun.intensity = 2.6 * sunI;
+    this.hemi.color.copy(hor);
+    this.hemi.groundColor.copy(fogCol).lerp(glowCol, env.glow);
+    this.hemi.intensity = 0.25 + 0.9 * Math.max(sunI, env.glow * 0.8);
+    this.ambient.intensity = 0.06 + plasma * 0.6;
+    this.ambient.color.set(plasma > 0.05 ? '#ffb080' : '#ffffff');
+
+    // ── 惑星・地面・環
+    this.world.position.set(0, -st.alt, 0);
+    const ground = def.datum === 'ground';
+    if (this.planet) {
+      this.planet.visible = !ground || st.alt > 35;
+      this.planet.position.y = -def.radiusKm - (ground && st.alt < 90 ? 0.6 : 0);
+    }
+    if (this.atmo) {
+      this.atmo.visible = st.alt > 150;
+      const dir = this.tmp.copy(this.sunDir).transformDirection(this.camera.matrixWorldInverse);
+      this.atmo.material.uniforms.uSunDirView.value.copy(dir);
+    }
+    if (this.terrain) this.terrain.visible = st.alt < 90;
+    if (this.deck) {
+      const u = this.deck.material.uniforms;
+      const fade = smooth(this.deckTop - 1, this.deckTop + 25, st.alt) * (1 - smooth(5000, 14000, st.alt));
+      this.deck.visible = fade > 0.01;
+      u.uOpacity.value = fade;
+      u.uLight.value = 0.35 + 0.95 * sunI;
+      u.uOffset.value = this.time * (def.id === 'saturn' ? 0.5 : 0.15);
+      u.uFogColor.value.copy(fogCol);
+      u.uFogDensity.value = env.fogDensity;
+    }
+    if (this.rings) this.rings.material.opacity = Math.min(1, skyVis * 1.1) * 0.95;
+
+    // ── いなずま
+    this.flash *= Math.exp(-dt * 7);
+    this.boltAge += dt;
+    if (lightningLayer >= 0 && this.playing) {
+      this.nextFlash -= dt;
+      if (this.nextFlash <= 0) this.strike(def, st, lightningLayer);
+    }
+    const flick = this.boltAge < 0.35 ? (Math.sin(this.boltAge * 60) > -0.3 ? 1 : 0.3) : 1;
+    this.bolt.material.opacity = Math.max(0, 1 - this.boltAge / 0.35) * flick;
+    this.flashLight.intensity = this.flash * 6;
+
+    // ── 宇宙飛行士
+    const state: 'dive' | 'hang' | 'stand' = st.land ? 'stand' : st.chute ? 'hang' : 'dive';
+    const heat = Math.min(1, plasma * 0.8 + env.glow * 0.9);
+    const windiness = st.land ? 0.05 : Math.min(1, 0.25 + plasma + inCloud * 0.4);
+    this.wind += (windiness - this.wind) * (1 - Math.exp(-dt * 2));
+    this.astronaut.update(dt, this.time, state, st.chute, st.jet, this.wind, heat);
+
+    // 大気圏突入の光
+    const pm = this.plasma.material.uniforms;
+    pm.uI.value = plasma;
+    pm.uTime.value = this.time;
+    this.plasma.visible = plasma > 0.01;
+
+    // ── カメラ（宇宙飛行士のまわりを回る）
+    const dist = st.camDist * 0.001;
+    const el = (Math.max(-75, Math.min(85, st.pitch + this.pitchOffset)) * Math.PI) / 180;
+    const az = Math.PI + this.yaw;
+    const shake = (plasma * 0.004 + inCloud * 0.0006 + (st.jet ? 0.0006 : 0)) * (this.playing ? 1 : 0);
+    this.camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
+    this.camera.position.x += (Math.random() - 0.5) * shake * dist * 10;
+    this.camera.position.y += (Math.random() - 0.5) * shake * dist * 10;
+    const lookY = st.land ? 0.0004 : st.chute ? 0.0012 : 0;
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(0, lookY, 0);
+    // 地面にもぐらない（カメラの真下の地面より 0.8 m 上）
+    if (this.terrainHeight && st.alt < 0.2) {
+      const gy = this.terrainHeight.at(this.camera.position.x, this.camera.position.z) - st.alt;
+      this.camera.position.y = Math.max(this.camera.position.y, gy + 0.0008);
+    }
+
+    this.updateClouds(def, st, env, sunI, inCloud);
+    this.updateStreaks(def, dt, fallRate, plasma, inCloud, st);
+
+    // ── 画面サイズ
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const pr = r.getPixelRatio();
+    if (w && h && (this.canvas.width !== Math.floor(w * pr) || this.canvas.height !== Math.floor(h * pr))) {
+      r.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.fov = w / h < 1 ? 78 : 62;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.updateMatrixWorld();
+    r.render(scene, this.camera);
+
+    // ── 音
+    this.audio.update(Math.min(1, 0.1 + plasma + inCloud * 0.35 + (st.land ? 0 : 0.15) + (st.jet ? 0.3 : 0)), Math.min(1, plasma * 0.8 + inCloud * 0.3), Math.min(1, plasma * 0.9 + env.glow * 0.5 + (st.jet ? 0.5 : 0)));
+    if (st.land && !this.landedSound) {
+      this.landedSound = true;
+      this.audio.thud();
+    }
+
+    // ── 画面の表示
+    $('dv-plasma').style.opacity = String(plasma * 0.85);
+    $('dv-flash').style.opacity = String(Math.min(0.55, this.flash * 0.5));
+    $('dv-heat').style.opacity = String(env.glow * 0.7);
+    this.hudTimer -= dt;
+    if (this.hudTimer <= 0) {
+      this.hudTimer = 0.08;
+      this.updateHud(def, st);
+    }
+  }
+
+  private strike(def: DiveDef, st: DiveState, li: number): void {
+    const layer = def.clouds[li];
+    this.nextFlash = 1.2 + Math.random() * 3.2;
+    const dist = 1.5 + Math.random() * 9;
+    const ang = Math.random() * Math.PI * 2;
+    const by = (layer.top + layer.bottom) / 2 - st.alt + (Math.random() - 0.5) * 6;
+    const bx = Math.cos(ang) * dist;
+    const bz = Math.sin(ang) * dist;
+    const arr = this.bolt.geometry.attributes.position.array as Float32Array;
+    let x = bx;
+    let z = bz;
+    const len = 2 + Math.random() * 5;
+    for (let i = 0; i < 16; i++) {
+      arr.set([x, by + len / 2 - (len * i) / 15, z], i * 3);
+      x += (Math.random() - 0.5) * 0.6;
+      z += (Math.random() - 0.5) * 0.6;
+    }
+    this.bolt.geometry.attributes.position.needsUpdate = true;
+    this.boltAge = 0;
+    this.flash = Math.max(0.4, 1.2 - dist / 12);
+    this.flashLight.position.set(bx, by, bz);
+    // 光ってから音が届くまでの時間
+    this.audio.thunder(Math.min(5, dist * 0.6), Math.max(0.25, 1 - dist / 14));
+  }
+
+  private updateClouds(def: DiveDef, st: DiveState, env: ReturnType<typeof envAt>, sunI: number, inCloud: number): void {
+    const mesh = this.clouds;
+    if (!mesh) return;
+    const geo = mesh.geometry;
+    const cen = geo.attributes.aCenter.array as Float32Array;
+    const size = geo.attributes.aSize.array as Float32Array;
+    const col = geo.attributes.aColor.array as Float32Array;
+    const alpha = geo.attributes.aAlpha.array as Float32Array;
+    const rot = geo.attributes.aRot.array as Float32Array;
+    const stretch = geo.attributes.aStretch.array as Float32Array;
+    const cam = this.camera.position;
+    // 風で雲が横に流れる（土星はとくに速い）
+    const windX = this.time * (def.id === 'saturn' ? 0.35 : 0.12);
+    const glow = new Color('#ff6a2a');
+    const flashPos = this.flashLight.position;
+
+    const items: Array<{ i: number; d: number; x: number; y: number; z: number; a: number; c: Color; s: number; r: number; st: number }> = [];
+    const layers = def.clouds;
+    this.sprites.forEach((sp, i) => {
+      const L = layers[sp.layer];
+      const b = sp.box;
+      const wrap = (f: number, shift: number) => {
+        const v = (((f * 2 * b + shift) % (2 * b)) + 2 * b) % (2 * b);
+        return v - b;
+      };
+      const x = wrap(sp.fx, windX);
+      const z = wrap(sp.fz, 0);
+      // 厚い層（熱いガス）は、宇宙飛行士のまわりにだけ置く
+      const thick = L.top - L.bottom > 8 * b;
+      let y: number;
+      if (thick) {
+        const wy = wrap(sp.fy, -st.alt);
+        y = wy;
+        if (st.alt + y > L.top || st.alt + y < L.bottom) return;
+      } else {
+        y = L.bottom + sp.fy * (L.top - L.bottom) - st.alt;
+      }
+      const dx = x - cam.x;
+      const dy = y - cam.y;
+      const dz = z - cam.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let a = 0.85;
+      // 近すぎる雲は透明にして、通りぬける感じに
+      a *= smooth(sp.size * 0.15, sp.size * 0.9, d);
+      // 箱のはしでパッと消えないように
+      a *= 1 - smooth(0.7 * b, b, Math.max(Math.abs(x), Math.abs(z)));
+      // 宇宙から遠く見下ろしているときは雲を出さない（惑星の模様に任せる）
+      a *= 1 - smooth(L.top + 60, L.top + 180, st.alt);
+      if (a < 0.004) return;
+      const vf = L.hot ? 0.5 + 0.5 * Math.sin(sp.fx * 40 + this.time * 0.3) : Math.pow(sp.fy, 0.7);
+      const c = new Color(L.shade).lerp(new Color(L.color), vf);
+      let light = L.hot ? 0.25 + 1.1 * env.glow : 0.32 + 1.05 * sunI * (0.6 + 0.5 * vf);
+      if (this.flash > 0.02) {
+        const fd = Math.hypot(x - flashPos.x, y - flashPos.y, z - flashPos.z);
+        light += this.flash * 2.2 * Math.max(0, 1 - fd / 14);
+      }
+      c.multiplyScalar(light);
+      if (!L.hot) c.lerp(glow, env.glow * 0.7);
+      items.push({ i, d, x, y, z, a: L.hot ? a * 0.8 : a, c, s: sp.size, r: sp.rot + this.time * sp.spin, st: sp.stretch });
+    });
+    items.sort((p, q) => q.d - p.d);
+    items.forEach((it, k) => {
+      cen[k * 3] = it.x;
+      cen[k * 3 + 1] = it.y;
+      cen[k * 3 + 2] = it.z;
+      size[k] = it.s;
+      col[k * 3] = it.c.r;
+      col[k * 3 + 1] = it.c.g;
+      col[k * 3 + 2] = it.c.b;
+      alpha[k] = it.a;
+      rot[k] = it.r;
+      stretch[k] = it.st;
+    });
+    geo.instanceCount = items.length;
+    for (const n of ['aCenter', 'aSize', 'aColor', 'aAlpha', 'aRot', 'aStretch']) geo.attributes[n].needsUpdate = true;
+    const u = mesh.material.uniforms;
+    u.uFogColor.value.copy((this.scene.fog as FogExp2).color);
+    u.uFogDensity.value = env.fogDensity * (0.6 + 0.4 * (1 - inCloud));
+  }
+
+  private updateStreaks(def: DiveDef, dt: number, fallRate: number, plasma: number, inCloud: number, st: DiveState): void {
+    const N = this.streakPts.length / 3;
+    const p = this.streakPts;
+    const out = this.streaks.geometry.attributes.position.array as Float32Array;
+    const vis = 0.03 + 0.22 * smooth(0, 3, Math.log10(1 + fallRate * 50));
+    const v = st.land ? 0 : vis;
+    const len = Math.min(0.018, 0.0015 + v * 0.04);
+    for (let i = 0; i < N; i++) {
+      p[i * 3 + 1] += v * dt;
+      if (p[i * 3 + 1] > 0.04) p[i * 3 + 1] -= 0.08;
+      const x = p[i * 3];
+      const y = p[i * 3 + 1];
+      const z = p[i * 3 + 2];
+      out.set([x, y, z, x, y - len, z], i * 6);
+    }
+    this.streaks.geometry.attributes.position.needsUpdate = true;
+    const m = this.streaks.material;
+    const base = def.particles ? 0.03 + inCloud * 0.4 : 0.02;
+    m.opacity = st.land ? 0 : Math.min(0.85, base * (st.alt > def.entry[0] ? 0.3 : 1) + plasma * 0.8);
+    m.color.set(plasma > 0.2 ? '#ffc890' : def.particles ?? '#ffffff');
+  }
+
+  // ───────────────────────── 画面の文字 ─────────────────────────
+
+  private updateHud(def: DiveDef, st: DiveState): void {
+    const atm = atmosphereAt(def, st.alt);
+    const p = pressureText(atm.bar);
+    setHtml($('dv-alt'), ruby(altitudeText(def, st.alt, st.land)));
+    setHtml($('dv-p'), ruby(p.main));
+    setHtml($('dv-p2'), ruby(p.sub));
+    setHtml($('dv-temp'), Number.isNaN(atm.celsius) ? '—' : `${fmt(atm.celsius)}℃`);
+    setHtml($('dv-speed'), ruby(speedText(st.speed)));
+    setHtml($('dv-time'), ruby(elapsedText(st.real)));
+    $('dv-guess').hidden = !st.guess;
+
+    // 深さゲージ
+    const marks = $('dv-marks');
+    if (marks.dataset.def !== def.id) {
+      marks.dataset.def = def.id;
+      marks.replaceChildren();
+      const n = def.keys.length - 1;
+      def.keys.forEach((k, i) => {
+        if (!k.gauge) return;
+        const d = document.createElement('div');
+        d.className = 'dv-mark';
+        d.style.top = `${(i / n) * 100}%`;
+        d.dataset.i = String(i);
+        d.innerHTML = `<span>${ruby(k.gauge)}</span>`;
+        marks.appendChild(d);
+      });
+    }
+    const n = def.keys.length - 1;
+    $('dv-marker').style.top = `${(st.gaugePos / n) * 100}%`;
+    marks.querySelectorAll<HTMLElement>('.dv-mark').forEach((m) => m.classList.toggle('past', Number(m.dataset.i) <= st.keyIndex));
+
+    // 字幕
+    if (st.captionIndex !== this.lastCaption) {
+      this.lastCaption = st.captionIndex;
+      const cap = $('dv-caption');
+      const k = st.captionIndex >= 0 ? def.keys[st.captionIndex] : null;
+      cap.classList.remove('show');
+      if (k?.title) {
+        void cap.offsetWidth;
+        $('dv-cap-title').innerHTML = ruby(k.title);
+        $('dv-cap-text').innerHTML = ruby(k.text ?? '');
+        cap.classList.add('show');
+      }
+    }
+    // 大きな数字
+    if (st.keyIndex !== this.lastKey) {
+      const prev = this.lastKey;
+      this.lastKey = st.keyIndex;
+      const k = def.keys[st.keyIndex];
+      if (k.big && prev !== -1) {
+        const big = $('dv-big');
+        big.classList.remove('show');
+        void big.offsetWidth;
+        big.innerHTML = ruby(k.big);
+        big.classList.add('show');
+      }
+    }
+    $('dv-end').hidden = !st.done;
+  }
+}
+
+function setHtml(el: HTMLElement, html: string): void {
+  if (el.dataset.h !== html) {
+    el.innerHTML = html;
+    el.dataset.h = html;
+  }
+}
