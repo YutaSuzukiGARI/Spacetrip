@@ -24,7 +24,7 @@ export function exploreButtons(id: string): ExploreButton[] {
   const ex = experienceFor(id);
   if (!ex) return [];
   const out: ExploreButton[] = [];
-  if (ex.visit) out.push({ mode: 'visit', icon: '🧑‍🚀', label: ex.visit.scene === 'jupiter' || ex.visit.scene === 'saturn' ? 'とびこんでみる' : 'おりてみる' });
+  if (ex.visit) out.push({ mode: 'visit', icon: '🧑‍🚀', label: ['jupiter', 'saturn', 'uranus', 'neptune'].includes(ex.visit.scene) ? 'とびこんでみる' : 'おりてみる' });
   if (ex.rings) out.push({ mode: 'rings', icon: '💍', label: '{環|わ}に はいる' });
   if (ex.inside) out.push({ mode: 'inside', icon: '🔍', label: 'なかを のぞく' });
   return out;

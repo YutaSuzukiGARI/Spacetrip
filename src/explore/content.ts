@@ -4,7 +4,7 @@
  * 中身（層）の半径は、いまの科学で考えられているおおよその値。
  */
 
-export type SceneKind = 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury';
+export type SceneKind = 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune';
 export type ExploreMode = 'visit' | 'rings' | 'inside';
 
 export interface Step {
@@ -132,6 +132,22 @@ const MOON: Visit = {
   steps: [],
 };
 
+const URANUS: Visit = {
+  scene: 'uranus',
+  title: '{天王星|てんのうせい}に とびこもう',
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
+const NEPTUNE: Visit = {
+  scene: 'neptune',
+  title: '{海王星|かいおうせい}に とびこもう',
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
 const EARTH: Visit = {
   scene: 'earth',
   title: '{地球|ちきゅう}に かえろう',
@@ -167,6 +183,28 @@ export const EXPERIENCES: Readonly<Record<string, Experience>> = {
         { name: '{地殻|ちかく}', note: '{火山|かざん}から でた {岩|いわ}で できた うすい かわ', color: '#8a6a50', outer: 1 },
         { name: 'マントル', note: 'あつくて ゆっくり うごく {岩|いわ}', color: '#d07a40', outer: 0.985 },
         { name: 'コア', note: '{鉄|てつ}で できた {中心|ちゅうしん}', color: '#f0c050', outer: 0.52, glow: true },
+      ],
+    },
+  },
+  uranus: {
+    visit: URANUS,
+    inside: {
+      caption: '{天王星|てんのうせい}は「{氷|こおり}の {巨大惑星|きょだいわくせい}」。なかの ほとんどは、{水|みず}や アンモニアが あつく おされた ドロドロの そうだよ。',
+      layers: [
+        { name: '{大気|たいき}', note: '{水素|すいそ}・ヘリウム・メタン。メタンで {青緑色|あおみどりいろ}に {見|み}える', color: '#a8e4ec', outer: 1 },
+        { name: '「こおり」の マントル', note: '{水|みず}・アンモニア・メタンの、あつい ドロドロの {液体|えきたい}', color: '#4a8ac8', outer: 0.8 },
+        { name: 'コア', note: '{岩|いわ}と {鉄|てつ}。{地球|ちきゅう}くらいの {大|おお}きさ', color: '#c87a4a', outer: 0.2, glow: true },
+      ],
+    },
+  },
+  neptune: {
+    visit: NEPTUNE,
+    inside: {
+      caption: '{海王星|かいおうせい}も「{氷|こおり}の {巨大惑星|きょだいわくせい}」。{天王星|てんのうせい}と よく にた つくりだと かんがえられているよ。',
+      layers: [
+        { name: '{大気|たいき}', note: '{水素|すいそ}・ヘリウム・メタン。こい {青|あお}', color: '#5a7ae8', outer: 1 },
+        { name: '「こおり」の マントル', note: '{水|みず}・アンモニア・メタンの、あつい ドロドロの {液体|えきたい}', color: '#2a4aa0', outer: 0.85 },
+        { name: 'コア', note: '{岩|いわ}と {鉄|てつ}', color: '#c87a4a', outer: 0.25, glow: true },
       ],
     },
   },
