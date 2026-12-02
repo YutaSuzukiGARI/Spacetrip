@@ -5,6 +5,8 @@ import { experienceFor, type ExploreMode, type Visit } from './content';
 import { Cutaway } from './cutaway';
 import { PLACES } from './creatures';
 import { Lab } from './lab';
+import { BlackHoleScene } from '../exo/blackholeScene';
+import type { BlackHoleId } from '../exo/blackhole';
 import { DiveScene } from './dive';
 import { DIVES, type DiveId } from './dives';
 import { createPainter, type VisitPainter } from './painter';
@@ -42,6 +44,7 @@ export class Explorer {
   private ctx = this.canvas2d.getContext('2d')!;
   private cutaway: Cutaway;
   private lab: Lab;
+  private blackHole: BlackHoleScene;
   private dive: DiveScene;
   private canvasDive = $('ex-dive') as HTMLCanvasElement;
   private painter: VisitPainter | null = null;
@@ -58,6 +61,8 @@ export class Explorer {
   constructor(textures: TextureFactory) {
     this.cutaway = new Cutaway(this.canvas3d, textures);
     this.lab = new Lab($('lab-canvas') as HTMLCanvasElement);
+    this.blackHole = new BlackHoleScene($('bh-canvas') as HTMLCanvasElement);
+    this.blackHole.onExit = () => this.close();
     this.dive = new DiveScene(this.canvasDive, textures);
     this.dive.host = {
       onInside: () => this.open(this.bodyId, 'inside'),
@@ -75,7 +80,7 @@ export class Explorer {
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       if (e.code === 'Escape') this.close();
-      else if (this.root.dataset.view === 'dive') return;
+      else if (this.root.dataset.view === 'dive' || this.root.dataset.view === 'blackhole') return;
       else if (e.code === 'ArrowRight' || e.code === 'Space') this.go(this.step + 1);
       else if (e.code === 'ArrowLeft') this.go(this.step - 1);
       else return;
@@ -99,6 +104,7 @@ export class Explorer {
     this.renderTabs();
     this.dive.stop();
     this.lab.stop();
+    this.hideBlackHole();
     this.canvasDive.hidden = true;
     $('dive-hud').hidden = true;
     $('lab-canvas').hidden = true;
@@ -183,6 +189,31 @@ export class Explorer {
     this.startLoop();
   }
 
+  private hideBlackHole(): void {
+    this.blackHole.stop();
+    $('bh-canvas').hidden = true;
+    $('bh-hud').hidden = true;
+  }
+
+  /** 太陽系の そと：ブラックホールに おちたら？（クリックの中で呼ぶ） */
+  openBlackHole(id: BlackHoleId = 'sgra'): void {
+    this.dive.stop();
+    this.lab.stop();
+    this.cutaway.stop();
+    this.stopLoop();
+    this.visit = null;
+    this.painter = null;
+    this.root.hidden = false;
+    this.root.dataset.mode = 'blackhole';
+    this.root.dataset.view = 'blackhole';
+    $('ex-tabs').replaceChildren();
+    for (const id2 of ['ex-canvas', 'ex-canvas3d', 'ex-dive', 'lab-canvas', 'lab-ui', 'dive-hud']) $(id2).hidden = true;
+    $('bh-canvas').hidden = false;
+    $('bh-hud').hidden = false;
+    $('ex-back').innerHTML = ruby('← {太陽系|たいようけい}へ もどる');
+    this.blackHole.start(id);
+  }
+
   close(): void {
     if (!this.isOpen) return;
     this.root.hidden = true;
@@ -190,6 +221,8 @@ export class Explorer {
     this.cutaway.stop();
     this.dive.stop();
     this.lab.stop();
+    this.hideBlackHole();
+    $('ex-back').innerHTML = '← うちゅうへ もどる';
     this.onClose?.();
   }
 

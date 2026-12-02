@@ -2168,3 +2168,153 @@ body[data-mode='free'] #touch-pad {
     font-size: 16px;
   }
 }
+
+/* ───────── 太陽系の そと：ブラックホール ───────── */
+
+#bh-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  background: #000;
+}
+
+.explore[data-view='blackhole'] .ex-panel {
+  display: none;
+}
+
+.bh-modes {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.bh-modes button {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.bh-modes button.on {
+  background: rgba(255, 170, 90, 0.35) !important;
+  border-color: rgba(255, 190, 120, 0.85) !important;
+  font-weight: 800;
+}
+
+.bh-track {
+  background: linear-gradient(#7fd4ff, #b48cff 50%, #ff8a3d 80%, #000);
+}
+
+.bh-hud .dv-depth {
+  top: 110px;
+}
+
+.bh-hud .dv-gauges {
+  top: 104px;
+}
+
+.bh-note {
+  position: absolute;
+  left: 16px;
+  bottom: 10px;
+  margin: 0;
+  max-width: 40%;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.exo-title {
+  margin-top: 6px;
+  padding: 6px 6px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 13px;
+  color: #c9b4ff;
+}
+
+.exo-btn {
+  display: grid !important;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  text-align: left;
+  padding: 8px 10px !important;
+  background: linear-gradient(135deg, rgba(120, 80, 220, 0.3), rgba(255, 120, 40, 0.2)) !important;
+  border-color: rgba(180, 140, 255, 0.55) !important;
+  font-weight: 700;
+}
+
+.exo-btn small {
+  grid-column: 2;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bh-dot {
+  grid-row: span 2;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 2px #ffb070, 0 0 10px #ff8a3d;
+}
+
+@media (max-width: 640px) {
+  .bh-modes {
+    top: 108px;
+    left: 12px;
+    right: 12px;
+    translate: none;
+  }
+
+  .bh-modes button {
+    flex: 1;
+    padding: 6px 6px;
+    font-size: 11.5px;
+  }
+
+  .bh-hud .dv-gauges {
+    top: 160px;
+    left: 52px;
+    right: 12px;
+  }
+
+  .bh-hud .dv-depth {
+    top: 168px;
+  }
+
+  .bh-note {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* ブラックホールが見えるよう、計器は 3 行だけ小さく */
+  .bh-hud .dv-gauges {
+    grid-template-columns: 1fr;
+    padding: 4px 10px;
+    background: rgba(4, 8, 18, 0.35);
+  }
+
+  .bh-hud .dv-gauges div {
+    grid-template-columns: 8em 1fr;
+  }
+
+  .bh-hud .dv-gauges div:first-child {
+    grid-column: auto;
+  }
+
+  .bh-hud .dv-gauges div:nth-child(n + 4),
+  .bh-hud .dv-gauges small {
+    display: none;
+  }
+
+  .bh-hud .dv-gauges dd {
+    font-size: 12.5px;
+  }
+}

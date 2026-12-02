@@ -122,6 +122,10 @@ export class App {
     this.textures.onProgress = (done, total) => this.hud.setLoading(done, total);
     this.explorer = new Explorer(this.textures);
     this.hud.onExplore = (id, mode) => this.openExplore(id, mode);
+    this.hud.onBlackHole = () => {
+      if (this.mode === 'warp') this.cancelWarp();
+      this.explorer.openBlackHole();
+    };
 
     const earth = getBody('earth');
     this.orbit = { target: earth, dist: earth.radiusKm * 3.4, yaw: 0, pitch: 0.18 };

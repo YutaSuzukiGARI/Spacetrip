@@ -58,6 +58,7 @@ export class Hud {
   private pendingInfo: BodyDef | null = null;
   private narrow = window.matchMedia('(max-width: 640px)');
   onExplore: ((id: string, mode: ExploreMode) => void) | null = null;
+  onBlackHole: (() => void) | null = null;
 
   constructor(private app: App) {
     this.buildDestinations();
@@ -122,6 +123,11 @@ export class Hud {
       document.body.classList.remove('dest-open');
     });
     $('dest-toggle').addEventListener('click', () => document.body.classList.toggle('dest-open'));
+    $('exo-bh').addEventListener('click', () => {
+      app.stopTour();
+      document.body.classList.remove('dest-open');
+      this.onBlackHole?.();
+    });
     $('info-close').addEventListener('click', () => this.hideInfo());
     $('info-more').addEventListener('click', () => {
       const open = this.info.classList.toggle('expanded');

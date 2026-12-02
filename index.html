@@ -54,6 +54,8 @@
           <small>おすと ワープ！</small>
         </div>
         <ul id="dest-list"></ul>
+        <div class="exo-title">🌌 <ruby>太陽系<rt>たいようけい</rt></ruby>の そとへ</div>
+        <button type="button" id="exo-bh" class="exo-btn"><span class="bh-dot"></span>ブラックホール<small>いて<ruby>座<rt>ざ</rt></ruby>A* ・ 2<ruby>万<rt>まん</rt></ruby>6<ruby>千<rt>せん</rt></ruby><ruby>光年<rt>こうねん</rt></ruby></small></button>
         <button type="button" id="tour-btn" class="primary"></button>
       </nav>
       <button type="button" id="dest-toggle" class="panel" aria-label="いきさきを ひらく">🪐 どこへ いく？</button>
@@ -103,6 +105,39 @@
       <canvas id="ex-canvas3d" hidden></canvas>
       <canvas id="ex-dive" hidden></canvas>
       <canvas id="lab-canvas" hidden></canvas>
+      <canvas id="bh-canvas" hidden></canvas>
+      <div id="bh-hud" class="dive-hud bh-hud" hidden>
+        <div class="bh-modes" role="group" aria-label="ブラックホールを えらぶ">
+          <button type="button" data-bh="sgra">🌑 いて<ruby>座<rt>ざ</rt></ruby>A*（きょだい）</button>
+          <button type="button" data-bh="stellar">⚫ <ruby>星<rt>ほし</rt></ruby>の ブラックホール（<ruby>小<rt>ちい</rt></ruby>さい）</button>
+        </div>
+        <div class="dv-depth" aria-hidden="true">
+          <div class="dv-track bh-track"></div>
+          <div id="bh-marks" class="dv-marks"></div>
+          <div id="bh-marker" class="dv-marker"></div>
+        </div>
+        <dl class="dv-gauges" id="bh-gauges"></dl>
+        <div id="bh-big" class="dv-big"></div>
+        <div id="bh-caption" class="dv-caption">
+          <div id="bh-cap-title" class="dv-cap-title"></div>
+          <p id="bh-cap-text"></p>
+        </div>
+        <div class="dv-controls">
+          <button type="button" id="bh-play" aria-label="とめる">⏸</button>
+          <button type="button" id="bh-skip">つぎへ ▶▶</button>
+          <button type="button" id="bh-replay" aria-label="さいしょから">↺</button>
+          <button type="button" id="bh-sound" aria-label="おと">🔊</button>
+        </div>
+        <div id="bh-end" class="dv-end" hidden>
+          <div class="dv-end-title">たんけん おしまい！</div>
+          <div class="dv-end-buttons">
+            <button type="button" id="bh-other" class="primary"></button>
+            <button type="button" id="bh-again">↺ もういちど</button>
+            <button type="button" id="bh-exit">🚀 <ruby>太陽系<rt>たいようけい</rt></ruby>へ もどる</button>
+          </div>
+        </div>
+        <p class="bh-note">ブラックホールの すがたは、<ruby>一般相対性理論<rt>いっぱんそうたいせいりろん</rt></ruby>の <ruby>式<rt>しき</rt></ruby>で <ruby>光<rt>ひかり</rt></ruby>の まがりかたを <ruby>計算<rt>けいさん</rt></ruby>して えがいた イメージです。</p>
+      </div>
       <div id="lab-ui" class="lab-ui" hidden>
         <div class="lab-animals" role="group" aria-label="いきもの">
           <button type="button" data-animal="cat">🐱 ネコ</button>
