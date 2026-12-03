@@ -67,6 +67,7 @@ function lensMaterial(steps: number): ShaderMaterial {
       uExposure: { value: 1.2 },
       uBeta: { value: 0 },
       uDark: { value: 0 },
+      uSuck: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vNdc;
@@ -86,6 +87,7 @@ function lensMaterial(steps: number): ShaderMaterial {
       uniform float uExposure;
       uniform float uBeta;
       uniform float uDark;
+      uniform float uSuck;
       varying vec2 vNdc;
 
       float hash(vec3 p) {
@@ -159,7 +161,20 @@ function lensMaterial(steps: number): ShaderMaterial {
       }
 
       void main() {
-        vec3 dir = normalize(uRot * vec3(vNdc.x * uTan.x, vNdc.y * uTan.y, -1.0));
+        // さいごに すいこまれる：まわりの景色が うずを まいて まんなかへ すいよせられる
+        vec2 ndc = vNdc;
+        float aspect = uTan.x / uTan.y;
+        if (uSuck > 0.0) {
+          vec2 q = ndc * vec2(aspect, 1.0);
+          float rq = length(q);
+          float ang = uSuck * 6.0 * exp(-rq * 1.3);
+          float c = cos(ang);
+          float s = sin(ang);
+          q = mat2(c, -s, s, c) * q;
+          q *= 1.0 + uSuck * 3.0 * (1.0 - exp(-rq * 1.5));
+          ndc = q / vec2(aspect, 1.0);
+        }
+        vec3 dir = normalize(uRot * vec3(ndc.x * uTan.x, ndc.y * uTan.y, -1.0));
         vec3 fwd = normalize(uRot * vec3(0.0, 0.0, -1.0));
         // 光行差：ブラックホールへ向かって速く動いていると、まわりの景色が前へ集まって見える
         vec3 u = -normalize(uCam);
@@ -220,6 +235,22 @@ function lensMaterial(steps: number): ShaderMaterial {
         // 地平面が ちかづくと、まえの くらやみが ひろがる
         float rr = length(vNdc * vec2(uTan.x / uTan.y, 1.0));
         col *= 1.0 - uDark * smoothstep(1.1 - uDark * 0.6, 0.0, rr);
+        // まわりから くらやみが せまってきて、さいごは まっくらに
+        if (uSuck > 0.0) {
+          // まんなかへ ながれこむ 光の うず（イメージ）
+          vec2 v = vNdc * vec2(aspect, 1.0);
+          float rv = length(v);
+          float th = atan(v.y, v.x);
+          float spin = uTime * (2.0 + uSuck * 10.0);
+          float arms = 0.5 + 0.5 * sin(th * 3.0 + log(rv + 0.015) * 7.0 + spin);
+          arms = pow(arms, 3.0) * (0.6 + 0.4 * fbm(vec3(th * 2.0, log(rv + 0.02) * 3.0 - spin * 0.3, 1.0)));
+          vec3 swirl = mix(vec3(0.55, 0.25, 1.0), vec3(1.0, 0.7, 0.35), smoothstep(0.6, 0.05, rv));
+          col += swirl * arms * smoothstep(1.4, 0.0, rv) * (0.5 + 2.5 * uSuck) * smoothstep(0.0, 0.25, uSuck);
+          col += vec3(1.0, 0.9, 0.8) * exp(-rv * rv * 600.0) * uSuck * 3.0;
+          float edge = (1.0 - uSuck) * 1.3;
+          col *= 1.0 - smoothstep(edge * 0.35, edge + 0.05, rr) * min(1.0, uSuck * 2.5);
+          col *= 1.0 - smoothstep(0.8, 1.0, uSuck);
+        }
         col = vec3(1.0) - exp(-col * uExposure);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -228,6 +259,26 @@ function lensMaterial(steps: number): ShaderMaterial {
     depthTest: false,
     depthWrite: false,
   });
+}
+
+/** 大きな数を 万・億・兆 で（例：3.2{兆|ちょう}） */
+export function bigNum(n: number): string {
+  const g = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 10 ? 1 : 0, useGrouping: false });
+  if (n >= 1e16) return `${g(n / 1e16)}{京|けい}`;
+  if (n >= 1e12) return `${g(n / 1e12)}{兆|ちょう}`;
+  if (n >= 1e8) return `${g(n / 1e8)}{億|おく}`;
+  if (n >= 1e4) return `${g(n / 1e4)}{万|まん}`;
+  return fmt(n, n < 10 ? 1 : 0);
+}
+
+/** 中心までの時間（とても短いときも わかるように） */
+export function timeText(sec: number): string {
+  if (sec >= 3600) return `${fmt(sec / 3600, 1)}{時間|じかん}`;
+  if (sec >= 60) return `${fmt(sec / 60, 1)}{分|ふん}`;
+  if (sec >= 1) return `${fmt(sec)}{秒|びょう}`;
+  if (sec >= 0.01) return `${fmt(sec, 2)}{秒|びょう}`;
+  if (sec > 0.0001) return '100ぶんの1{秒|びょう}より みじかい';
+  return sec > 0 ? '1{万|まん}ぶんの1{秒|びょう}より みじかい' : '—';
 }
 
 export class BlackHoleScene {
@@ -366,15 +417,22 @@ export class BlackHoleScene {
 
     // 宇宙飛行士：あしを ブラックホールに むけて おちていく
     const tidal = tidalG(def.solarMasses, st.r);
-    const target = def.spaghetti ? Math.min(1, Math.max(0, Math.log10(Math.max(tidal, 1e-9) / 8) / 2)) : 0;
+    // ひっぱる力の ちがいが 地球の重力の 8 倍をこえると のびはじめる（大きなブラックホールでも まんなかの近くでは のびる）
+    const target = Math.min(1, Math.max(0, Math.log10(Math.max(tidal, 1e-9) / 8) / 2));
     this.stretch += (target - this.stretch) * (1 - Math.exp(-dt * 2));
     const a = this.astronaut;
     a.update(dt, this.time, 'air', false, false, 0.15 + this.stretch * 0.5, 0);
     a.root.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), this.radial);
-    // スパゲッティ化：たてに のびて、ほそくなる（体の中心を中心に）
-    const sy = 1 + this.stretch * 4;
-    const sx = 1 / Math.sqrt(sy);
+    // すいこまれるときは うずに あわせて くるくる まわる
+    if (st.suck > 0) a.root.rotateOnWorldAxis(this.radial, st.suck * st.suck * this.time * 6);
+    // スパゲッティ化：たてに のびて、ほそくなる。あたまの位置は そのままで、あしが ブラックホールの方へ のびる
+    const suck = st.suck;
+    const sy = 1 + this.stretch * 4 + suck * suck * 26;
+    const sx = (1 / Math.sqrt(sy)) * (1 - suck * 0.7);
     a.root.scale.set(sx, sy, sx);
+    // さいごは まんなかへ すいこまれて、とおくへ小さく きえていく
+    a.root.position.copy(this.radial).multiplyScalar(-((sy - 1) * 0.0007 * Math.min(1, this.stretch + suck) + suck * suck * suck * 0.06));
+    a.root.visible = suck < 0.97;
 
     // カメラ：宇宙飛行士のうしろ（ブラックホールと反対側）から
     const dist = st.camDist * 0.001 * (1 + this.stretch * 0.8);
@@ -420,6 +478,7 @@ export class BlackHoleScene {
     u.uTime.value = this.time;
     u.uWarp.value = st.warp;
     u.uExposure.value = st.r < 1 ? 1.4 : 1.15;
+    u.uSuck.value = st.suck;
     r.render(this.scene, this.camera);
 
     // 音：近づくほど低い うなりが大きく
@@ -442,7 +501,7 @@ export class BlackHoleScene {
       const dist = km >= 1e8 ? `${fmt(km / 1e8, 1)}{億|おく}km` : km >= 1e4 ? `${fmt(km / 1e4)}{万|まん}km` : `${fmt(km)}km`;
       rows.push(['{地平面|ちへいめん}まで', dist]);
     } else {
-      rows.push(['{地平面|ちへいめん}まで', '{内側|うちがわ}に はいった！']);
+      rows.push(['{地平面|ちへいめん}まで', st.suck > 0.3 ? '{特異点|とくいてん}へ すいこまれた' : '{内側|うちがわ}に はいった！']);
     }
     rows.push(['おちる はやさ', st.r > 1 ? `{光|ひかり}の ${fmt(fallSpeed(st.r) * 100)}%` : '—', st.r <= 1 ? 'ここでは ふつうの はやさの きまりが つかえない' : undefined]);
     const rate = clockRate(st.r);
@@ -453,13 +512,11 @@ export class BlackHoleScene {
     ]);
     rows.push([
       'あたまと あしの {力|ちから}の ちがい',
-      tidal < 0.01 ? 'ほとんど ない' : `{地球|ちきゅう}の {重力|じゅうりょく}の ${fmt(tidal, tidal < 10 ? 1 : 0)}{倍|ばい}`,
-      def.spaghetti && tidal > 50 ? 'からだが のびる！' : undefined,
+      tidal < 0.01 ? 'ほとんど ない' : `{地球|ちきゅう}の {重力|じゅうりょく}の ${bigNum(tidal)}{倍|ばい}`,
+      tidal > 50 ? 'からだが のびる！' : undefined,
     ]);
-    if (!def.spaghetti) {
-      const tc = timeToCenter(def.solarMasses, st.r);
-      rows.push(['まんなかまで（じぶんの {時計|とけい}）', tc >= 3600 ? `${fmt(tc / 3600, 1)}{時間|じかん}` : tc >= 60 ? `${fmt(tc / 60, 1)}{分|ふん}` : `${fmt(tc)}{秒|びょう}`]);
-    }
+    const tc = timeToCenter(def.solarMasses, st.r);
+    rows.push(['まんなかまで（じぶんの {時計|とけい}）', timeText(tc)]);
     setHtml(
       $('bh-gauges'),
       rows.map(([l, v, s]) => `<div><dt>${ruby(l)}</dt><dd>${ruby(v)}${s ? `<small>${ruby(s)}</small>` : ''}</dd></div>`).join(''),

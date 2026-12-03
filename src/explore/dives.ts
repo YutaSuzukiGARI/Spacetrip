@@ -9,7 +9,9 @@
  * 標準的な大気モデルをもとにした「おおよそ」の値。深い所は推定（もしもの話）。
  */
 
-export type DiveId = 'sun' | 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan';
+import { RYUGU_G, RYUGU_GM, RYUGU_SITE_R } from '../scene/ryuguShape';
+
+export type DiveId = 'sun' | 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' | 'ryugu';
 
 /** [高さ km, 気圧 bar, 温度 ℃（不明は NaN）] 高い方から順に */
 export type AtmoPoint = readonly [alt: number, bar: number, celsius: number];
@@ -94,11 +96,16 @@ export interface DiveDef {
   walkTip?: string;
   /** つばさで はばたいて空を飛べる（タイタン） */
   canFly?: boolean;
+  /**
+   * 小さな星（リュウグウ）：重力は 中心からの距離の 2 乗に反比例する。
+   * gm = 重力定数 × 質量 [m³/s²]。つよく ジャンプすると うちゅうへ とびだしてしまう
+   */
+  smallBody?: { gm: number };
   profile: readonly AtmoPoint[];
   env: readonly EnvPoint[];
   clouds: readonly CloudLayer[];
   /** 地面（歩いて探検できる星） */
-  terrain?: { kind: 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' };
+  terrain?: { kind: 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' | 'ryugu' };
   /** 太陽のまわりの光の色（昼 / 夕方） */
   sunGlow: readonly [day: string, sunset: string];
   /** 雨・氷のつぶ（なし = null） */
@@ -981,9 +988,71 @@ const TITAN: DiveDef = {
   ],
 };
 
+/** 地球の重力の 何分の1 か（リュウグウ：やく 8 万） */
+const RYUGU_FRACTION = Math.round(9.81 / RYUGU_G / 1000) * 1000;
+
+const RYUGU: DiveDef = {
+  id: 'ryugu',
+  datum: 'ground',
+  // 着陸地点（赤道の尾根の上）の、中心からの距離
+  radiusKm: RYUGU_SITE_R,
+  texture: 'ryugu',
+  atmosphereColor: '#000000',
+  latitudeDeg: 0,
+  entry: null,
+  gravity: RYUGU_G,
+  smallBody: { gm: RYUGU_GM },
+  sunSize: 0.5,
+  walkTip:
+    'ここでは ふつうに あるけない！ {地面|じめん}を けると、そのまま とんでいって しまうからね。{岩|いわ}に つかまりながら そーっと すすもう。「ジャンプ」と「そーっと ジャンプ」を ためして みてね。',
+  profile: [
+    [30, 1e-15, NaN],
+    [0.02, 1e-15, 60],
+    [0, 1e-15, 60],
+  ],
+  env: [
+    [30, '#000000', '#000000', '#000000', 0, 1, 0],
+    [0, '#000000', '#000000', '#000000', 0, 1, 0],
+  ],
+  clouds: [],
+  terrain: { kind: 'ryugu' },
+  sunGlow: ['#ffffff', '#ffffff'],
+  particles: null,
+  keys: [
+    {
+      t: 0, alt: 20, real: 0, speed: 0, pitch: 72, camDist: 24, sunElev: 50, gauge: 'ホームポジション',
+      title: 'リュウグウに とうちゃく！',
+      text: 'はば 1kmほどの {小|ちい}さな {小惑星|しょうわくせい}。2018{年|ねん}、{日本|にっぽん}の {探査機|たんさき}「はやぶさ2」が 3{年|ねん}{半|はん} かけて ここまで やってきた。いまは リュウグウから 20km はなれた「ホームポジション」に いるよ。',
+    },
+    {
+      t: 9, alt: 5, real: 37_500, speed: 0.0004, pitch: 74, camDist: 22, gauge: 'そろばん{玉|だま}',
+      title: 'そろばん{玉|だま}の かたち',
+      text: 'まんなかが ぐるりと とがった、コマのような かたち。7{時間|じかん}38{分|ぷん}で 1かい まわっている。ぜんぶ {岩|いわ}の かけらが あつまって できた「がれきの {山|やま}」なんだ。',
+    },
+    {
+      t: 18, alt: 0.6, real: 52_500, speed: 0.0002, pitch: 60, camDist: 16, gauge: '{岩|いわ}だらけ',
+      title: '{岩|いわ}だらけ！',
+      text: '{近|ちか}づいて びっくり。すなの {平|たい}らな ところが ほとんど ない！ {南極|なんきょく}には {長|なが}さ 160mの「オトヒメ」という {大岩|おおいわ}も あるよ。',
+    },
+    {
+      t: 26, alt: 0.04, real: 58_100, speed: 0.0001, pitch: 50, camDist: 10, jet: true, gauge: 'そーっと', big: '{秒速|びょうそく} 10cm',
+      title: 'あるくより ゆっくり',
+      text: '{重力|じゅうりょく}が とても よわいので、いきおいよく ぶつかると ボールのように はねかえって しまう。ロケットを すこしずつ ふかして、そーっと おりるよ。',
+    },
+    {
+      t: 34, alt: 0.00095, real: 58_500, speed: 0, pitch: 12, camDist: 6, land: true, jet: false, sunElev: 38, gauge: '{着陸|ちゃくりく}',
+      big: `{重力|じゅうりょく}は {地球|ちきゅう}の ${RYUGU_FRACTION / 10_000}{万|まん}ぶんの1`,
+      title: 'リュウグウに {着陸|ちゃくりく}！',
+      text: 'はやぶさ2は ここで {弾丸|だんがん}を うちこんで、まいあがった すなを あつめ、{地球|ちきゅう}へ もちかえった。さあ「あるいて たんけん」で ジャンプして みよう！',
+    },
+    { t: 44, alt: 0.00095, real: 58_650, speed: 0, pitch: 12 },
+  ],
+};
+
 export const DIVES: Readonly<Record<DiveId, DiveDef>> = {
   sun: SUN,
   titan: TITAN,
+  ryugu: RYUGU,
   jupiter: JUPITER,
   saturn: SATURN,
   uranus: URANUS,

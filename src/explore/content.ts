@@ -4,7 +4,7 @@
  * 中身（層）の半径は、いまの科学で考えられているおおよその値。
  */
 
-export type SceneKind = 'sun' | 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune' | 'titan';
+export type SceneKind = 'sun' | 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune' | 'titan' | 'ryugu';
 export type ExploreMode = 'visit' | 'rings' | 'inside' | 'life';
 
 export interface Step {
@@ -180,9 +180,20 @@ const TITAN: Visit = {
   steps: [],
 };
 
+const RYUGU: Visit = {
+  scene: 'ryugu',
+  title: 'リュウグウに おりて ジャンプ',
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
 export const EXPERIENCES: Readonly<Record<string, Experience>> = {
   titan: {
     visit: TITAN,
+  },
+  ryugu: {
+    visit: RYUGU,
   },
   sun: {
     visit: SUN,

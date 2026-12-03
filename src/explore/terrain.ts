@@ -19,15 +19,25 @@ import {
   Mesh,
   MeshStandardMaterial,
   Quaternion,
+  SRGBColorSpace,
   Vector3,
 } from 'three';
 import { fbm, mulberry32, ridged } from '../scene/noise';
+import { boulderGeometry } from '../scene/ryugu';
+import { RYUGU_SITE_R, ryuguAlbedo, ryuguHeight } from '../scene/ryuguShape';
 
-export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan';
+export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' | 'ryugu';
 
 /** 歩いて行ける範囲 [km] */
 export const WALK_RADIUS = 0.55;
 const NEAR_R = 0.6;
+/** リュウグウは小さいので、歩ける範囲もせまい（まわりは すぐ 下り坂） */
+const RYUGU_WALK = 0.09;
+const RYUGU_NEAR = 0.16;
+
+export function walkRadiusFor(kind: TerrainKind): number {
+  return kind === 'ryugu' ? RYUGU_WALK : WALK_RADIUS;
+}
 
 function smooth(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
@@ -171,6 +181,13 @@ function rawHeight(kind: TerrainKind, x: number, z: number): number {
       }
       return h;
     }
+    case 'ryugu': {
+      // そろばん玉の形（丸みも ふくむ）＋ 小石や すなの でこぼこ
+      let h = ryuguHeight(x, z);
+      h += 0.0004 * (fbm(x / 0.004, 2.7, z / 0.004, 3, 81) - 0.5);
+      h += 0.0007 * (fbm(x / 0.014, 3.1, z / 0.014, 3, 82) - 0.5);
+      return h;
+    }
     case 'earth': {
       // 草原と なだらかな丘、とおくに富士山
       let h = 0.12 * flat * (fbm(x / 6, 0.2, z / 6, 4, 51) - 0.5);
@@ -200,6 +217,8 @@ export class TerrainHeight {
 
   /** 着陸地点を 0 とした高さ（惑星の丸みを含む） */
   at(x: number, z: number): number {
+    // リュウグウは 形そのものから高さを出すので、丸みは もう入っている
+    if (this.kind === 'ryugu') return rawHeight(this.kind, x, z) - this.h0;
     return rawHeight(this.kind, x, z) - this.h0 - (x * x + z * z) / (2 * this.planetRadius);
   }
 }
@@ -220,9 +239,21 @@ const PALETTE: Record<TerrainKind, Palette> = {
   mercury: { low: '#7c746a', high: '#a49a8c', dark: '#4e4840', rock: '#6a625a' },
   earth: { low: '#4f7a34', high: '#7a9a46', dark: '#3a5a26', rock: '#7a756c' },
   titan: { low: '#8a6236', high: '#a87c48', dark: '#54381e', rock: '#e0d4c0' },
+  ryugu: { low: '#3e3c3a', high: '#4a4846', dark: '#2a2928', rock: '#ffffff' },
 };
 
 function vertexColor(kind: TerrainKind, x: number, z: number, y: number, slope: number, out: Color): void {
+  if (kind === 'ryugu') {
+    // 遠くに見える リュウグウ全体の色（テクスチャ）と つながるように、同じ色の関数を使う
+    const bx = x;
+    const by = -z;
+    const bz = y + RYUGU_SITE_R;
+    const l = Math.hypot(bx, by, bz);
+    const [r, g, b] = ryuguAlbedo(bx / l, by / l, bz / l);
+    const k = 0.85 + 0.3 * fbm(x / 0.003, 6.1, z / 0.003, 2, 83);
+    out.setRGB((r / 255) * k, (g / 255) * k, (b / 255) * k, SRGBColorSpace);
+    return;
+  }
   const pal = PALETTE[kind];
   const n = fbm(x / 1.5, 4.4, z / 1.5, 3, 61);
   const patch = fbm(x / 25, 5.5, z / 25, 3, 62);
@@ -243,9 +274,10 @@ export interface TerrainBuild {
   sample: (x: number, z: number) => number;
   /** ぶつかる物（木・大きな岩） [x, z, 半径] */
   obstacles: Array<[number, number, number]>;
-  /** 入れない湖 [x, z, 半径] */
   /** メタンの湖 [x, z, 半径, 湖面の高さ]（km） */
   lakes: Array<readonly [number, number, number, number]>;
+  /** 歩ける範囲 [km] */
+  walkRadius: number;
 }
 
 export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail: boolean): TerrainBuild {
@@ -261,7 +293,7 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
       const y = pos[i * 3 + 1];
       const z = pos[i * 3 + 2];
       const e = 0.01;
-      const slope = Math.hypot(height.at(x + e, z) - y, height.at(x, z + e) - y) / e;
+      const slope = kind === 'ryugu' ? 0 : Math.hypot(height.at(x + e, z) - y, height.at(x, z + e) - y) / e;
       vertexColor(kind, x, z, y, slope, c);
       col.set([c.r, c.g, c.b], i * 3);
     }
@@ -276,9 +308,11 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
   };
 
   // 近く：等間隔の同心円（歩ける範囲）
-  const dr = lowDetail ? 0.006 : 0.004;
-  const nRings = Math.round(NEAR_R / dr);
-  const nSegs = lowDetail ? 240 : 360;
+  const ryugu = kind === 'ryugu';
+  const nearR = ryugu ? RYUGU_NEAR : NEAR_R;
+  const dr = ryugu ? (lowDetail ? 0.0025 : 0.0016) : lowDetail ? 0.006 : 0.004;
+  const nRings = Math.round(nearR / dr);
+  const nSegs = ryugu ? (lowDetail ? 180 : 260) : lowDetail ? 240 : 360;
   const nearPos = new Float32Array((1 + nRings * nSegs) * 3);
   nearPos.set([0, height.at(0, 0), 0], 0);
   for (let ri = 1; ri <= nRings; ri++) {
@@ -304,6 +338,9 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
   group.add(finish(nearPos, nearIdx));
 
   // 遠く：中心ほど細かい同心円（近くの格子と少し重ね、少しだけ下げてすき間を隠す）
+  // （リュウグウは 星ぜんたいの メッシュが 遠くを うけもつ）
+  if (!ryugu) addFar();
+  function addFar(): void {
   const fRings = lowDetail ? 90 : 120;
   const fSegs = lowDetail ? 180 : 256;
   const r0 = NEAR_R - 0.02;
@@ -330,11 +367,12 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     }
   }
   group.add(finish(farPos, farIdx));
+  }
 
   /** 近くの格子と同じ補間で、表示どおりの高さを返す */
   const sample = (x: number, z: number): number => {
     const r = Math.hypot(x, z);
-    if (r >= NEAR_R - dr) return height.at(x, z);
+    if (r >= nearR - dr) return height.at(x, z);
     let a = Math.atan2(z, x);
     if (a < 0) a += Math.PI * 2;
     const fs = (a / (Math.PI * 2)) * nSegs;
@@ -393,9 +431,29 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     p.setXYZ(i, x * s, y * s * 0.65, z * s);
   }
   rockGeo.computeVertexNormals();
-  const rockCount = kind === 'earth' ? 60 : kind === 'titan' ? (lowDetail ? 260 : 420) : lowDetail ? 180 : 320;
-  const rocks = new InstancedMesh(rockGeo, new MeshStandardMaterial({ color: new Color(PALETTE[kind].rock), roughness: 1 }), rockCount);
+  const rockCount = kind === 'earth' ? 60 : kind === 'titan' ? (lowDetail ? 260 : 420) : ryugu ? (lowDetail ? 520 : 900) : lowDetail ? 180 : 320;
+  const rocks = new InstancedMesh(ryugu ? boulderGeometry(5) : rockGeo, new MeshStandardMaterial({ color: new Color(PALETTE[kind].rock), roughness: 1 }), rockCount);
   for (let i = 0; i < rockCount; i++) {
+    if (ryugu) {
+      // リュウグウ：どこまでも 岩だらけ（小石から 家くらいの 大岩まで）。
+      // 着陸地点のまわりだけは 小石ばかり（はやぶさ2 も こういう場所を さがして おりた）
+      const big = rnd() < 0.02;
+      const size = big ? 0.0025 + rnd() * 0.0035 : 0.00008 * Math.pow(25, Math.pow(rnd(), 2.4));
+      const clear = big ? 0.03 : size > 0.0005 ? 0.012 : 0.003;
+      const dist = clear + (0.15 - clear) * Math.pow(rnd(), 1.6);
+      const a = rnd() * Math.PI * 2;
+      const x = Math.cos(a) * dist;
+      const z = Math.sin(a) * dist;
+      v.set(x, sample(x, z) + size * 0.15, z);
+      q.setFromAxisAngle(new Vector3(0, 1, 0), rnd() * Math.PI * 2);
+      sc.set(size * (0.8 + rnd() * 0.6), size * (0.55 + rnd() * 0.35), size * (0.8 + rnd() * 0.6));
+      m4.compose(v, q, sc);
+      rocks.setMatrixAt(i, m4);
+      const k = rnd();
+      rocks.setColorAt(i, new Color().setRGB(0.07, 0.067, 0.064).multiplyScalar(k > 0.93 ? 2 : 0.75 + k * 0.5));
+      if (size > 0.0004) obstacles.push([x, z, size * 0.85]);
+      continue;
+    }
     const dist = 0.01 * Math.pow(0.55 / 0.01, rnd());
     const a = rnd() * Math.PI * 2;
     const x = Math.cos(a) * dist;
@@ -431,5 +489,5 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     }
   }
 
-  return { group, height, sample, obstacles, lakes };
+  return { group, height, sample, obstacles, lakes, walkRadius: walkRadiusFor(kind) };
 }

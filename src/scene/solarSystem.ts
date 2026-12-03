@@ -22,6 +22,7 @@ import {
 } from 'three';
 import { BODIES, frameRadiusKm, type BodyDef } from '../data/bodies';
 import { bodyOrientation, moonOffset, orbitPath, poleFrame } from '../sim/orbits';
+import { ryuguBoulders, ryuguGeometry } from './ryugu';
 import { smoothstep } from '../sim/warp';
 import { createAtmosphereMaterial, createRingMaterial, createSunMaterial } from './shaders';
 import type { TextureFactory } from './textures';
@@ -128,7 +129,8 @@ export class SolarSystemView {
     group.add(tilt);
 
     const big = def.radiusKm > 20_000;
-    const geo = new SphereGeometry(def.radiusKm, big ? 160 : 96, big ? 80 : 48);
+    // リュウグウは まるくない（そろばん玉の形）
+    const geo = def.id === 'ryugu' ? ryuguGeometry(160, 80) : new SphereGeometry(def.radiusKm, big ? 160 : 96, big ? 80 : 48);
     let mesh: Mesh;
 
     if (def.kind === 'star') {
@@ -151,6 +153,10 @@ export class SolarSystemView {
         mat.color.set(0xffffff);
         mat.needsUpdate = true;
       });
+      if (def.id === 'ryugu') {
+        const { rocks, otohime } = ryuguBoulders(300, 0);
+        mesh.add(rocks, otohime);
+      }
       if (def.roughnessTexture) {
         textures.get(def.roughnessTexture).then((t) => {
           mat.roughnessMap = t;

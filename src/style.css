@@ -1808,6 +1808,18 @@ rt {
   opacity: 0.9;
 }
 
+/* リュウグウ：そーっと ジャンプ（大きなジャンプボタンの ひだり） */
+.dv-jump2 {
+  right: calc(max(24px, env(safe-area-inset-right)) + 116px);
+  bottom: max(70px, calc(env(safe-area-inset-bottom) + 54px));
+  width: 84px;
+  height: 84px;
+  font-size: 15px !important;
+  background: radial-gradient(circle at 35% 30%, #9fd8ff, #4a9ae8 55%, #2a5ab0) !important;
+  border-color: rgba(210, 235, 255, 0.85) !important;
+  box-shadow: 0 6px 20px rgba(60, 140, 255, 0.4);
+}
+
 .dv-keys {
   position: absolute;
   left: 50%;
@@ -1838,6 +1850,14 @@ rt {
     width: 92px;
     height: 92px;
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 60px);
+  }
+
+  .dv-jump2 {
+    right: calc(max(24px, env(safe-area-inset-right)) + 100px);
+    width: 74px;
+    height: 74px;
+    font-size: 13px !important;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 46px);
   }
 }
 

@@ -4,6 +4,7 @@
  * この関数群は純粋関数で、Web Worker と Node（テスト）の両方で動く。
  */
 import { clamp01, fbm, mix, mulberry32, noise3, ridged, smooth, type RGB } from './noise';
+import { ryuguAlbedo } from './ryuguShape';
 
 export interface TextureData {
   width: number;
@@ -369,6 +370,12 @@ const RECIPES: Record<string, Recipe> = {
         return rgba(scale(c, 1 + craterShade(craters, x, y, z) * 0.3));
       };
     },
+  },
+  // 小惑星リュウグウ：炭より黒い岩だらけの表面（でこぼこは形のほうで表す）
+  ryugu: {
+    width: 1024,
+    height: 512,
+    build: () => (x, y, z) => rgba(ryuguAlbedo(x, y, z)),
   },
   'saturn-rings': {
     width: 1024,

@@ -19,6 +19,8 @@ export interface BHKey {
   yaw?: number;
   /** ワープ演出の強さ 0–1 */
   warp?: number;
+  /** さいごに すいこまれる演出の強さ 0–1 */
+  suck?: number;
   gauge?: string;
   title?: string;
   text?: string;
@@ -121,11 +123,21 @@ export const BLACK_HOLES: Readonly<Record<BlackHoleId, BlackHoleDef>> = {
         text: 'ここでは どの むきに うごいても、まんなかの「{特異点|とくいてん}」に ちかづいて しまう。{地平面|ちへいめん}から まんなかまでは、きみの {時計|とけい}で やく 28{秒|びょう}。',
       },
       {
-        t: 74, r: 0.06, gauge: 'なぞ',
-        title: 'この {先|さき}は なぞ',
-        text: '{特異点|とくいてん}で なにが おきるかは、いまの {科学|かがく}でも わかっていない。いつか きみが ときあかす かも しれないね！',
+        t: 73, r: 0.15, gauge: 'うしろの {光|ひかり}',
+        title: 'まだ そとが {見|み}える',
+        text: 'うしろから おいかけて おちてくる {光|ひかり}で、そとの {星|ほし}は まだ {見|み}える。でも こちらから そとへ {光|ひかり}を おくる ことは できない。もう だれにも {見|み}えないんだ。',
       },
-      { t: 80, r: 0.03 },
+      {
+        t: 82, r: 0.022, gauge: 'スパゲッティ{化|か}', big: 'スパゲッティ{化|か}！',
+        title: 'さいごは のびる',
+        text: '{大|おお}きな ブラックホールでも、まんなかの すぐ ちかくでは、あしと あたまを ひっぱる {力|ちから}の ちがいが ぐんぐん {大|おお}きくなる。からだが ほそく {長|なが}く のびていく！',
+      },
+      {
+        t: 89, r: 0.004, suck: 0.15, gauge: 'すいこまれる', big: 'すいこまれた！',
+        title: 'すいこまれた！',
+        text: 'からだは まんなかの「{特異点|とくいてん}」へ すいこまれて しまった。そこで なにが おきるのかは、いまの {科学|かがく}でも わかっていない なぞ。いつか きみが ときあかす かも しれないね！',
+      },
+      { t: 96, r: 0.0006, suck: 1 },
     ],
   },
   stellar: {
@@ -154,11 +166,26 @@ export const BLACK_HOLES: Readonly<Record<BlackHoleId, BlackHoleDef>> = {
         text: 'あしと あたまの ひっぱる {力|ちから}の ちがいが {地球|ちきゅう}の {重力|じゅうりょく}の なん{百|びゃく}{倍|ばい}にも なって、からだが スパゲッティのように {長|なが}く のびて しまう。これを「スパゲッティ{化|か}」と いうんだ。',
       },
       {
-        t: 32, r: 24, gauge: 'ここまで',
+        t: 32, r: 24, yaw: 40, gauge: '{小|ちい}さい ほうが…',
         title: '{小|ちい}さい ほうが あぶない',
         text: '{小|ちい}さな ブラックホールほど、{地平面|ちへいめん}の {外|そと}で こうなって しまう。{大|おお}きな「いて{座|ざ}A*」なら、{地平面|ちへいめん}を こえるまで へいき。くらべて みよう！',
       },
-      { t: 38, r: 21 },
+      {
+        t: 41, r: 5, yaw: 30, gauge: '{光|ひかり}の リング',
+        title: 'のびながら おちていく',
+        text: '{長|なが}く のびた からだは、{光|ひかり}の リングの なかを ぬけて、まっくろな かげへ まっすぐ おちていく。',
+      },
+      {
+        t: 49, r: 1.0, yaw: 0, gauge: '{地平面|ちへいめん}', big: 'もう もどれない',
+        title: '{地平面|ちへいめん}を こえた',
+        text: 'ひっぱる {力|ちから}の ちがいは、もう {地球|ちきゅう}の {重力|じゅうりょく}の 1000{万|まん}{倍|ばい}いじょう。ここから まんなかまでは、たった 1{万|まん}ぶんの1{秒|びょう}より みじかい！',
+      },
+      {
+        t: 55, r: 0.12, suck: 0.15, gauge: 'すいこまれる', big: 'すいこまれた！',
+        title: 'すいこまれた！',
+        text: 'からだは まんなかの「{特異点|とくいてん}」へ すいこまれて しまった。そこで なにが おきるのかは、いまの {科学|かがく}でも わかっていない なぞ なんだ。',
+      },
+      { t: 62, r: 0.002, suck: 1 },
     ],
   },
 };
@@ -202,6 +229,7 @@ export interface BHState {
   camDist: number;
   yaw: number;
   warp: number;
+  suck: number;
   captionIndex: number;
   keyIndex: number;
   gaugePos: number;
@@ -220,6 +248,7 @@ export function bhStateAt(def: BlackHoleDef, t: number): BHState {
   let camDist = 9;
   let yaw = 0;
   let warp = 0;
+  let suck = 0;
   let captionIndex = -1;
   let keyIndex = 0;
   for (let j = 0; j < k.length; j++) {
@@ -230,6 +259,7 @@ export function bhStateAt(def: BlackHoleDef, t: number): BHState {
     camDist = k[j].camDist ?? camDist;
     yaw = k[j].yaw ?? yaw;
     warp = k[j].warp ?? warp;
+    suck = k[j].suck ?? suck;
   }
   const next = k[Math.min(k.length - 1, keyIndex + 1)];
   const lerp = (a: number, b: number) => a + (b - a) * f;
@@ -239,6 +269,8 @@ export function bhStateAt(def: BlackHoleDef, t: number): BHState {
     camDist: lerp(camDist, next.camDist ?? camDist),
     yaw: lerp(yaw, next.yaw ?? yaw),
     warp: lerp(warp, next.warp ?? warp),
+    // すいこまれる演出は、suck が書かれたキーから始める
+    suck: k[keyIndex].suck !== undefined ? lerp(suck, next.suck ?? suck) : suck,
     captionIndex,
     keyIndex,
     gaugePos: i + f,

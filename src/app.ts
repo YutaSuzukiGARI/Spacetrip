@@ -396,7 +396,8 @@ export class App {
   private handleZoom(factor: number): void {
     if (this.mode === 'orbit') {
       const r = this.orbit.target.radiusKm;
-      this.orbit.dist = MathUtils.clamp(this.orbit.dist * factor, r * 1.08, r * 50_000);
+      // 小さな小惑星では、カメラの手前の描かない範囲（0.5 km）にめりこまないように
+      this.orbit.dist = MathUtils.clamp(this.orbit.dist * factor, Math.max(r * 1.08, r + 1.2), r * 50_000);
     } else if (this.mode === 'free') {
       if (factor < 0.98) this.setSpeedLevel(this.speedLevel + 1);
       else if (factor > 1.02) this.setSpeedLevel(this.speedLevel - 1);
