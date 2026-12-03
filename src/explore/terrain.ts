@@ -9,6 +9,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  CircleGeometry,
   ConeGeometry,
   CylinderGeometry,
   DodecahedronGeometry,
@@ -22,7 +23,7 @@ import {
 } from 'three';
 import { fbm, mulberry32, ridged } from '../scene/noise';
 
-export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury';
+export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan';
 
 /** 歩いて行ける範囲 [km] */
 export const WALK_RADIUS = 0.55;
@@ -156,6 +157,20 @@ function rawHeight(kind: TerrainKind, x: number, z: number): number {
       h += smooth(40, 120, r) * 1.2 * (fbm(x / 35, 3.1, z / 35, 4, 43) - 0.4);
       return h + field(kind).height(x, z);
     }
+    case 'titan': {
+      // ホイヘンスの着陸地点：こおりの小石の平原。とおくに砂丘（東西に長い）と丘
+      let h = 0.05 * flat * (fbm(x / 5, 0.9, z / 5, 4, 71) - 0.5);
+      h += 0.0004 * (fbm(x / 0.006, 1.3, z / 0.006, 3, 72) - 0.5);
+      const dune = Math.pow(0.5 + 0.5 * Math.sin(z / 1.6 + 2 * fbm(x / 8, 2, z / 8, 2, 73)), 3);
+      h += smooth(1.5, 6, r) * 0.08 * dune;
+      h += smooth(20, 70, r) * 0.6 * (fbm(x / 25, 3.3, z / 25, 4, 74) - 0.4);
+      // メタンの湖のくぼみ
+      for (const [lx, lz, lr] of TITAN_LAKES) {
+        const d = Math.hypot(x - lx, z - lz) / lr;
+        if (d < 1.4) h -= 0.004 * (1 - smooth(0.7, 1.4, d));
+      }
+      return h;
+    }
     case 'earth': {
       // 草原と なだらかな丘、とおくに富士山
       let h = 0.12 * flat * (fbm(x / 6, 0.2, z / 6, 4, 51) - 0.5);
@@ -167,6 +182,12 @@ function rawHeight(kind: TerrainKind, x: number, z: number): number {
     }
   }
 }
+
+/** タイタンのメタンの湖 [x, z, 半径]（km） */
+export const TITAN_LAKES: ReadonlyArray<readonly [number, number, number]> = [
+  [0.09, 0.07, 0.045],
+  [-0.2, 0.25, 0.08],
+];
 
 export class TerrainHeight {
   private h0: number;
@@ -198,6 +219,7 @@ const PALETTE: Record<TerrainKind, Palette> = {
   moon: { low: '#8a8a86', high: '#b4b2ac', dark: '#5c5c5a', rock: '#7a7874' },
   mercury: { low: '#7c746a', high: '#a49a8c', dark: '#4e4840', rock: '#6a625a' },
   earth: { low: '#4f7a34', high: '#7a9a46', dark: '#3a5a26', rock: '#7a756c' },
+  titan: { low: '#8a6236', high: '#a87c48', dark: '#54381e', rock: '#e0d4c0' },
 };
 
 function vertexColor(kind: TerrainKind, x: number, z: number, y: number, slope: number, out: Color): void {
@@ -221,6 +243,9 @@ export interface TerrainBuild {
   sample: (x: number, z: number) => number;
   /** ぶつかる物（木・大きな岩） [x, z, 半径] */
   obstacles: Array<[number, number, number]>;
+  /** 入れない湖 [x, z, 半径] */
+  /** メタンの湖 [x, z, 半径, 湖面の高さ]（km） */
+  lakes: Array<readonly [number, number, number, number]>;
 }
 
 export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail: boolean): TerrainBuild {
@@ -368,14 +393,19 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     p.setXYZ(i, x * s, y * s * 0.65, z * s);
   }
   rockGeo.computeVertexNormals();
-  const rockCount = kind === 'earth' ? 60 : lowDetail ? 180 : 320;
+  const rockCount = kind === 'earth' ? 60 : kind === 'titan' ? (lowDetail ? 260 : 420) : lowDetail ? 180 : 320;
   const rocks = new InstancedMesh(rockGeo, new MeshStandardMaterial({ color: new Color(PALETTE[kind].rock), roughness: 1 }), rockCount);
   for (let i = 0; i < rockCount; i++) {
     const dist = 0.01 * Math.pow(0.55 / 0.01, rnd());
     const a = rnd() * Math.PI * 2;
     const x = Math.cos(a) * dist;
     const z = Math.sin(a) * dist;
-    const size = 0.00005 * Math.pow(18, Math.pow(rnd(), 2.6)) * (kind === 'venus' ? 1.4 : 1);
+    const size = 0.00005 * Math.pow(18, Math.pow(rnd(), 2.6)) * (kind === 'venus' ? 1.4 : kind === 'titan' ? 0.7 : 1);
+    if (kind === 'titan' && TITAN_LAKES.some(([lx, lz, lr]) => Math.hypot(x - lx, z - lz) < lr * 1.2)) {
+      m4.compose(v.set(0, -1, 0), q, sc.set(0, 0, 0));
+      rocks.setMatrixAt(i, m4);
+      continue;
+    }
     v.set(x, sample(x, z) + size * 0.2, z);
     q.setFromAxisAngle(new Vector3(0, 1, 0), rnd() * Math.PI * 2);
     sc.set(size * (0.8 + rnd() * 0.6), size * (kind === 'venus' ? 0.45 : 0.8), size * (0.8 + rnd() * 0.6));
@@ -386,5 +416,20 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
   rocks.frustumCulled = false;
   group.add(rocks);
 
-  return { group, height, sample, obstacles };
+  const lakes: Array<readonly [number, number, number, number]> = [];
+  if (kind === 'titan') {
+    // メタンの湖：くろく、つるっと光る
+    // こい オレンジの空が うつって、にぶく 光る
+    const lakeMat = new MeshStandardMaterial({ color: '#140e0a', emissive: '#3a2412', emissiveIntensity: 0.45, roughness: 0.08, metalness: 0 });
+    for (const [lx, lz, lr] of TITAN_LAKES) {
+      const geo = new CircleGeometry(lr * 1.05, 64);
+      geo.rotateX(-Math.PI / 2);
+      const lake = new Mesh(geo, lakeMat);
+      lake.position.set(lx, height.at(lx, lz) + 0.0025, lz);
+      group.add(lake);
+      lakes.push([lx, lz, lr * 1.05, lake.position.y]);
+    }
+  }
+
+  return { group, height, sample, obstacles, lakes };
 }

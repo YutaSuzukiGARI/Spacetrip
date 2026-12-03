@@ -52,6 +52,7 @@ import { ruby } from '../ui/ruby';
 import { Astronaut, type AstroState } from './astronaut';
 import { DiveAudio } from './diveAudio';
 import { atmosphereAt, diveStateAt, envAt, plasmaAt, type DiveDef, type DiveState } from './dives';
+import { SunExtras, sunSurfaceMaterial } from './sunDive';
 import { WALK_RADIUS, buildTerrain } from './terrain';
 import { ShadowMesh } from 'three/examples/jsm/objects/ShadowMesh.js';
 
@@ -62,6 +63,11 @@ const PELVIS = 0.00095;
 const JUMP_V = 3.13;
 const WALK_SPEED = 1.7;
 const EARTH_JUMP = (JUMP_V * JUMP_V) / (2 * 9.81);
+/** はばたいて とぶとき（タイタン） */
+const FLY_SPEED = 4.5;
+const FLAP_TIME = 0.45;
+/** これより高いと うまく とべない [m] */
+const FLY_CEILING = 70;
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -80,7 +86,26 @@ function fmt(n: number, digits = 0): string {
 
 // ───────────────────────── 表示用の文字 ─────────────────────────
 
+/** 大きな数を「万」「億」で（例：6100000 → 610{万|まん}） */
+export function jpNum(n: number): string {
+  const a = Math.abs(n);
+  const sign = n < 0 ? '−' : '';
+  const g = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 10 ? 1 : 0, useGrouping: false });
+  if (a >= 1e8) return `${sign}${g(a / 1e8)}{億|おく}`;
+  if (a >= 1e4) return `${sign}${g(a / 1e4)}{万|まん}`;
+  return `${sign}${fmt(a, a < 10 ? 1 : 0)}`;
+}
+
+export function temperatureText(celsius: number): string {
+  if (Number.isNaN(celsius)) return '—';
+  return Math.abs(celsius) >= 1e4 ? `${jpNum(celsius)}℃` : `${fmt(celsius)}℃`;
+}
+
 export function altitudeText(def: DiveDef, alt: number, landed: boolean): string {
+  if (def.datum === 'star') {
+    if (alt >= 0) return `{表面|ひょうめん}まで ${jpNum(alt)} km`;
+    return `{中心|ちゅうしん}まで ${jpNum(Math.max(0, def.radiusKm + alt))} km`;
+  }
   if (def.datum === 'ground') {
     if (landed || alt < 0.0012) return '{着陸|ちゃくりく}！';
     if (alt < 1) return `{地面|じめん}まで ${fmt(alt * 1000)} m`;
@@ -93,9 +118,10 @@ export function altitudeText(def: DiveDef, alt: number, landed: boolean): string
 
 export function pressureText(bar: number): { main: string; sub: string } {
   if (bar < 1e-4) return { main: 'ほぼ 0', sub: 'うちゅうと おなじ' };
-  const main = bar < 0.01 ? bar.toPrecision(2) : bar < 10 ? fmt(bar, 2) : fmt(bar);
+  const main = bar < 0.01 ? bar.toPrecision(2) : bar < 10 ? fmt(bar, 2) : bar >= 1e4 ? jpNum(bar) : fmt(bar);
   let sub: string;
-  if (bar >= 1.5) sub = `{地球|ちきゅう}の ${fmt(bar)}{倍|ばい}`;
+  if (bar >= 1e4) sub = `{地球|ちきゅう}の ${jpNum(bar)}{倍|ばい}`;
+  else if (bar >= 1.5) sub = `{地球|ちきゅう}の ${fmt(bar)}{倍|ばい}`;
   else if (bar > 0.67) sub = '{地球|ちきゅう}と おなじくらい';
   else sub = `{地球|ちきゅう}の ${fmt(1 / bar)}ぶんの1`;
   return { main: `${main} {気圧|きあつ}`, sub };
@@ -453,7 +479,11 @@ export class DiveScene {
   private streaks: LineSegments<BufferGeometry, LineBasicMaterial>;
   private streakPts: Float32Array;
   private bolt: Line<BufferGeometry, LineBasicMaterial>;
-  private planet: Mesh<SphereGeometry, MeshStandardMaterial> | null = null;
+  private planet: Mesh<SphereGeometry, MeshStandardMaterial | ShaderMaterial> | null = null;
+  /** 太陽のコロナとプロミネンス */
+  private sunExtras: SunExtras | null = null;
+  /** タイタンのメタンの湖 [x, z, 半径, 湖面の高さ] */
+  private lakes: Array<readonly [number, number, number, number]> = [];
   private atmo: Mesh<SphereGeometry, ShaderMaterial> | null = null;
   private rings: Mesh<RingGeometry, MeshBasicMaterial> | null = null;
   private terrain: Group | null = null;
@@ -468,7 +498,15 @@ export class DiveScene {
   private walk = {
     x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, ground: true, heading: 0,
     jumpBase: 0, jumpMax: 0, jumped: false, best: 0, phase: 0, walked: 0, side: 1, warned: false,
+    /** はばたいて とんでいる（タイタン） */
+    flying: false, flewOnce: false, lakeWarned: false,
   };
+  /** ジャンプボタンを おしつづけている（タイタンでは はばたきつづける） */
+  private jumpHeld = false;
+  /** さいごに はばたいてからの時間 */
+  private flapT = 9;
+  /** とんでいる高さに合わせて カメラを引く */
+  private camLift = 0;
   private keys = new Set<string>();
   private stick = { x: 0, y: 0 };
   /** ジャンプボタンを押してから少しの間は、着地したらすぐとぶ（はねている最中に押しても反応する） */
@@ -613,6 +651,10 @@ export class DiveScene {
     this.def = def;
     $('dv-inside').hidden = !hasInside;
     $('dv-walk2').hidden = !def.terrain;
+    $('dv-jump').innerHTML = def.canFly ? 'ジャンプ<small>はばたく</small>' : 'ジャンプ';
+    $('dv-keys').innerHTML = ruby(
+      `WASD・やじるしキー：あるく ／ スペース：${def.canFly ? 'ジャンプ・はばたく（おしつづける）' : 'ジャンプ'} ／ ドラッグ：まわりを {見|み}る`,
+    );
     this.audio.start();
     this.restart();
     if (!this.running) {
@@ -629,6 +671,8 @@ export class DiveScene {
 
   private restart(): void {
     this.walking = false;
+    this.jumpHeld = false;
+    this.astronaut.setWings(false);
     this.sunAz = 0.55;
     $('dive-hud').classList.remove('walking');
     $('dv-walkui').hidden = true;
@@ -661,7 +705,13 @@ export class DiveScene {
   // ───────────────────────── 組み立て ─────────────────────────
 
   private build(def: DiveDef): void {
-    for (const o of [this.planet, this.atmo, this.rings, this.terrain, this.deck, this.footprints, this.cloudShell]) if (o) this.world.remove(o);
+    for (const o of [this.planet, this.atmo, this.rings, this.terrain, this.deck, this.footprints, this.cloudShell, this.sunExtras?.group]) if (o) this.world.remove(o);
+    this.sunExtras = null;
+    this.lakes = [];
+    // 太陽は とても大きいので、遠くまで描く
+    this.camera.far = def.datum === 'star' ? 3e7 : 2e6;
+    this.camera.updateProjectionMatrix();
+    this.astronaut.setWings(false);
     if (this.clouds) this.scene.remove(this.clouds);
     if (this.earthSky) this.scene.remove(this.earthSky);
     this.earthSky = null;
@@ -679,16 +729,29 @@ export class DiveScene {
     const orient = new Quaternion().setFromUnitVectors(UP, localPole);
 
     const R = def.radiusKm;
-    const mat = new MeshStandardMaterial({ color: new Color(body.color), roughness: 1 });
-    this.planet = new Mesh(new SphereGeometry(R, 256, 128), mat);
+    if (def.datum === 'star') {
+      // 太陽：自分で光る表面と、コロナ・プロミネンス
+      const sm = sunSurfaceMaterial(R, this.lowDetail);
+      this.planet = new Mesh(new SphereGeometry(R, 256, 128), sm);
+      this.textures.get(def.texture).then((t) => {
+        sm.uniforms.uMap.value = t;
+        sm.uniforms.uHasMap.value = 1;
+      });
+      this.sunExtras = new SunExtras(R);
+      this.sunExtras.group.position.set(0, -R, 0);
+      this.world.add(this.sunExtras.group);
+    } else {
+      const mat = new MeshStandardMaterial({ color: new Color(body.color), roughness: 1 });
+      this.planet = new Mesh(new SphereGeometry(R, 256, 128), mat);
+      this.textures.get(def.texture).then((t) => {
+        mat.map = t;
+        mat.color.set(0xffffff);
+        mat.needsUpdate = true;
+      });
+    }
     this.planet.position.set(0, -R, 0);
     this.planet.quaternion.copy(orient);
     this.planet.frustumCulled = false;
-    this.textures.get(def.texture).then((t) => {
-      mat.map = t;
-      mat.color.set(0xffffff);
-      mat.needsUpdate = true;
-    });
     this.world.add(this.planet);
 
     // 地球は宇宙から雲も見える
@@ -756,13 +819,14 @@ export class DiveScene {
       this.terrain = tb.group;
       this.terrainSample = tb.sample;
       this.obstacles = tb.obstacles;
+      this.lakes = tb.lakes;
       this.world.add(tb.group);
       // 足あと（砂やほこりの地面だけ）
       const kind = def.terrain.kind;
-      if (kind === 'moon' || kind === 'mars' || kind === 'mercury') {
+      if (kind === 'moon' || kind === 'mars' || kind === 'mercury' || kind === 'titan') {
         const fg = new PlaneGeometry(0.00011, 0.00029);
         fg.rotateX(-Math.PI / 2);
-        const col = kind === 'moon' ? '#4c4c4a' : kind === 'mars' ? '#6a3220' : '#46403a';
+        const col = kind === 'moon' ? '#4c4c4a' : kind === 'mars' ? '#6a3220' : kind === 'titan' ? '#4a3420' : '#46403a';
         const fm = new MeshStandardMaterial({ color: col, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         this.footprints = new InstancedMesh(fg, fm, 400);
         this.footprints.count = 0;
@@ -774,7 +838,7 @@ export class DiveScene {
     // 雲の海（いちばん上の雲の層）
     this.deck = null;
     const topLayer = def.clouds[0];
-    if (topLayer && topLayer.amount >= 0.8) {
+    if (topLayer && topLayer.amount >= 0.8 && def.datum !== 'star') {
       const dm = deckMaterial(deckTexture(topLayer.color, topLayer.shade), R);
       const dgeo = new CircleGeometry(6000, 160, 0, Math.PI * 2);
       dgeo.rotateX(-Math.PI / 2);
@@ -867,6 +931,9 @@ export class DiveScene {
     const sunAzTarget = this.walking ? Math.PI + 0.6 : 0.55;
     this.sunAz += (sunAzTarget - this.sunAz) * (1 - Math.exp(-dt * 2));
     this.sunDir.set(Math.sin(this.sunAz) * Math.cos(elev), Math.sin(elev), Math.cos(this.sunAz) * Math.cos(elev)).normalize();
+    // 太陽に とびこむときは、光は足もとの太陽から来る
+    const star = def.datum === 'star';
+    if (star) this.sunDir.set(0.3, -0.85, 0.42).normalize();
     const skyVis = Math.max(0, 1 - env.fogDensity / 0.02);
 
     // 雲の中にいるか
@@ -878,7 +945,7 @@ export class DiveScene {
     });
 
     // ── 光と空
-    const glowCol = new Color('#ff5a1a');
+    const glowCol = new Color(def.datum === 'star' ? '#ffa030' : '#ff5a1a');
     const fogCol = new Color(env.fog).lerp(glowCol, env.glow * 0.55);
     const top = new Color(env.skyTop).multiplyScalar(0.25 + 0.75 * day).lerp(glowCol, env.glow * 0.3);
     const hor = new Color(env.skyHorizon).multiplyScalar(0.3 + 0.7 * day).lerp(glowCol, env.glow * 0.45);
@@ -889,8 +956,8 @@ export class DiveScene {
     sky.uBelow.value.copy(fogCol);
     sky.uSunDir.value.copy(this.sunDir);
     sky.uGlow.value.set(def.sunGlow[0]).lerp(new Color(def.sunGlow[1]), sunset);
-    sky.uGlowStrength.value = skyVis * (0.5 + sunset * 1.2) * smooth(-6, 0, st.sunElev);
-    sky.uDisk.value = skyVis * smooth(-1.5, 0.5, st.sunElev);
+    sky.uGlowStrength.value = star ? 0 : skyVis * (0.5 + sunset * 1.2) * smooth(-6, 0, st.sunElev);
+    sky.uDisk.value = star ? 0 : skyVis * smooth(-1.5, 0.5, st.sunElev);
     (this.stars.material as PointsMaterial).opacity = skyVis * Math.max(0, 1 - (top.r + top.g + top.b) * 1.6);
 
     const scene = this.scene;
@@ -917,8 +984,10 @@ export class DiveScene {
       this.planet.position.y = -def.radiusKm - (ground && st.alt < 90 ? 0.6 : 0);
     }
     if (this.cloudShell) this.cloudShell.visible = st.alt > 12;
+    if (this.planet && star) (this.planet.material as ShaderMaterial).uniforms.uTime.value = this.time;
+    this.sunExtras?.update(this.time, st.alt);
     if (this.atmo) {
-      this.atmo.visible = st.alt > 150;
+      this.atmo.visible = st.alt > 150 && !star;
       const dir = this.tmp.copy(this.sunDir).transformDirection(this.camera.matrixWorldInverse);
       this.atmo.material.uniforms.uSunDirView.value.copy(dir);
     }
@@ -953,8 +1022,12 @@ export class DiveScene {
     if (this.walking) {
       const W = this.walk;
       const hs = Math.hypot(W.vx, W.vz);
-      const state: AstroState = !W.ground && W.y - (this.terrainSample!(W.x, W.z) + PELVIS) > 0.0001 ? 'air' : hs > 0.25 ? 'walk' : 'stand';
-      this.astronaut.update(dt, this.time, state, false, false, 0.03, 0, { phase: W.phase, amount: Math.min(1, hs / 1.6) });
+      const above = W.y - (this.terrainSample!(W.x, W.z) + PELVIS);
+      const state: AstroState = W.flying ? 'fly' : !W.ground && above > 0.0001 ? 'air' : hs > 0.25 ? 'walk' : 'stand';
+      // はばたき：さいしょに腕を上げ、いきおいよく打ちおろす
+      this.flapT += dt;
+      const beat = W.flying ? (this.flapT < FLAP_TIME ? 0.6 * Math.cos((2 * Math.PI * this.flapT) / FLAP_TIME) : 0.08 * Math.sin(this.time * 2)) : 0;
+      this.astronaut.update(dt, this.time, state, false, false, W.flying ? 0.15 : 0.03, 0, { phase: W.phase, amount: W.flying ? 0 : Math.min(1, hs / 1.6) }, beat);
       this.astronaut.root.rotation.y = W.heading;
     } else {
       const state: AstroState = st.land ? 'stand' : st.chute ? 'hang' : 'dive';
@@ -968,11 +1041,14 @@ export class DiveScene {
     this.plasma.visible = plasma > 0.01;
 
     // ── カメラ（宇宙飛行士のまわりを回る）
-    const dist = this.walking ? this.walkDist : st.camDist * 0.001;
-    const basePitch = this.walking ? 14 : st.pitch;
+    // 高く とんだら カメラを引いて、地面が見えるように
+    const liftTarget = this.walking ? Math.min(1, Math.max(0, (this.walk.y - (this.terrainSample?.(this.walk.x, this.walk.z) ?? 0) - PELVIS) * 1000 - 2) / 40) : 0;
+    this.camLift += (liftTarget - this.camLift) * (1 - Math.exp(-dt * 1.5));
+    const dist = this.walking ? this.walkDist * (1 + this.camLift * 1.4) : st.camDist * 0.001;
+    const basePitch = this.walking ? 14 + this.camLift * 22 : st.pitch;
     const el = (Math.max(-75, Math.min(85, basePitch + this.pitchOffset)) * Math.PI) / 180;
     const az = Math.PI + this.yaw;
-    const shake = (plasma * 0.004 + inCloud * 0.0006 + (st.jet ? 0.0006 : 0)) * (this.playing ? 1 : 0);
+    const shake = (plasma * (star ? 0.0015 : 0.004) + inCloud * (star ? 0.0002 : 0.0006) + (st.jet ? 0.0006 : 0)) * (this.playing ? 1 : 0);
     this.camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
     this.camera.position.x += (Math.random() - 0.5) * shake * dist * 10;
     this.camera.position.y += (Math.random() - 0.5) * shake * dist * 10;
@@ -1012,7 +1088,7 @@ export class DiveScene {
     // ── 画面の表示
     $('dv-plasma').style.opacity = String(plasma * 0.85);
     $('dv-flash').style.opacity = String(Math.min(0.55, this.flash * 0.5));
-    $('dv-heat').style.opacity = String(env.glow * 0.7);
+    $('dv-heat').style.opacity = String(env.glow * (def.datum === 'star' ? 0.25 : 0.7));
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.08;
@@ -1056,19 +1132,35 @@ export class DiveScene {
     };
     stick.addEventListener('pointerup', end);
     stick.addEventListener('pointercancel', end);
-    $('dv-jump').addEventListener('pointerdown', (e) => {
+    const jumpBtn = $('dv-jump');
+    jumpBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      jumpBtn.setPointerCapture(e.pointerId);
+      this.jumpHeld = true;
       this.requestJump();
     });
+    const release = () => (this.jumpHeld = false);
+    jumpBtn.addEventListener('pointerup', release);
+    jumpBtn.addEventListener('pointercancel', release);
+    jumpBtn.addEventListener('lostpointercapture', release);
 
     window.addEventListener('keydown', (e) => {
       if (!this.walking || !this.running) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (e.code === 'Space' && !e.repeat) this.requestJump();
+      if (e.code === 'Space' && !e.repeat) {
+        this.jumpHeld = true;
+        this.requestJump();
+      }
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      if (e.code === 'Space') this.jumpHeld = false;
+    });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.jumpHeld = false;
+    });
     this.canvas.addEventListener(
       'wheel',
       (e) => {
@@ -1083,7 +1175,36 @@ export class DiveScene {
   /** 歩いて ぴょんぴょん はねている最中に押したら、次に着地したときにとぶ */
   private requestJump(): void {
     const W = this.walk;
+    // タイタンでは、空中で おすと はばたく
+    if (this.def?.canFly && this.walking && !W.ground) {
+      this.flap();
+      return;
+    }
     this.jumpBuffer = !W.ground && !W.jumped ? 2.5 : 0.45;
+  }
+
+  /** つばさで 空気を おして 上へ（タイタン：こい空気と よわい重力だから とべる） */
+  private flap(): void {
+    const def = this.def;
+    if (!def || !this.terrainSample || this.flapT < 0.18) return;
+    const W = this.walk;
+    const height = (W.y - (this.terrainSample(W.x, W.z) + PELVIS)) * 1000;
+    // 高くなるほど うまく とべない（くたびれる）
+    const lift = 1 - smooth(FLY_CEILING - 25, FLY_CEILING, height);
+    W.vy = Math.min(4.5, Math.max(W.vy, -0.5) + 2.4 * lift);
+    this.flapT = 0;
+    this.audio.flap();
+    if (!W.flying) {
+      W.flying = true;
+      W.jumped = true;
+      if (!W.flewOnce) {
+        W.flewOnce = true;
+        this.caption(
+          'とんだ！',
+          'ジャンプボタンを おしつづけると はばたきつづけて、{上|うえ}へ のぼっていく。はなすと グライダーのように ゆっくり おりてくるよ。スティックで すすむ むきを かえよう。',
+        );
+      }
+    }
   }
 
   /** 着地したあと、歩いて探検する */
@@ -1095,8 +1216,15 @@ export class DiveScene {
     this.walking = true;
     this.setPlaying(true);
     const W = this.walk;
-    Object.assign(W, { x: 0, z: 0, vx: 0, vz: 0, vy: 0, ground: true, heading: 0, jumpBase: 0, jumpMax: 0, jumped: false, best: 0, phase: 0, walked: 0, warned: false });
+    Object.assign(W, {
+      x: 0, z: 0, vx: 0, vz: 0, vy: 0, ground: true, heading: 0, jumpBase: 0, jumpMax: 0, jumped: false, best: 0, phase: 0, walked: 0, warned: false,
+      flying: false, flewOnce: false, lakeWarned: false,
+    });
     W.y = this.terrainSample(0, 0) + PELVIS;
+    this.flapT = 9;
+    this.camLift = 0;
+    this.jumpHeld = false;
+    this.astronaut.setWings(!!def.canFly);
     this.yaw = 0;
     this.pitchOffset = 0;
     this.walkDist = 0.0055;
@@ -1146,9 +1274,10 @@ export class DiveScene {
     const fz = -Math.cos(az);
     const rx = Math.cos(az);
     const rz = -Math.sin(az);
-    const dvx = (fx * iy + rx * ix) * WALK_SPEED;
-    const dvz = (fz * iy + rz * ix) * WALK_SPEED;
-    const grip = 1 - Math.exp(-dt * (W.ground ? 8 : 1.2));
+    const speed = W.flying ? FLY_SPEED : WALK_SPEED;
+    const dvx = (fx * iy + rx * ix) * speed;
+    const dvz = (fz * iy + rz * ix) * speed;
+    const grip = 1 - Math.exp(-dt * (W.ground ? 8 : W.flying ? 1.5 : 1.2));
     W.vx += (dvx - W.vx) * grip;
     W.vz += (dvz - W.vz) * grip;
 
@@ -1163,6 +1292,11 @@ export class DiveScene {
       this.audio.thud();
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (def.canFly && this.jumpHeld) {
+      // おしつづけると、地面では ジャンプ、空中では はばたきつづける
+      if (W.ground) this.jumpBuffer = 0.1;
+      else if (this.flapT >= FLAP_TIME) this.flap();
+    }
     // 重力が小さい星では、歩くと自然にぴょんぴょん はねる（アポロの宇宙飛行士のように）
     if (W.ground && g < 4 && Math.hypot(dvx, dvz) > 0.4) {
       W.vy = 1.0;
@@ -1176,6 +1310,8 @@ export class DiveScene {
     const h = dt / steps;
     for (let i = 0; i < steps; i++) {
       if (!W.ground) W.vy -= g * h;
+      // つばさを広げていると、パラシュートのように ゆっくり おりる
+      if (W.flying && W.vy < -1.4) W.vy += (-1.4 - W.vy) * (1 - Math.exp(-h * 3));
       // こい空気のブレーキ（金星）
       if (def.airDrag) {
         const sp = Math.hypot(W.vx, W.vy, W.vz);
@@ -1197,6 +1333,40 @@ export class DiveScene {
           nz = oz + (dz / d) * min;
         }
       }
+      // メタンの湖には 入れない（からだが しずんでしまう）
+      for (const [lx, lz, lr, ly] of this.lakes) {
+        const dx = nx - lx;
+        const dz = nz - lz;
+        const d = Math.hypot(dx, dz);
+        if (d >= lr || d < 1e-9) continue;
+        const ux = dx / d;
+        const uz = dz / d;
+        if (W.ground) {
+          nx = lx + ux * lr;
+          nz = lz + uz * lr;
+        } else if (W.y - PELVIS - ly < 0.002) {
+          // 湖に おちそうになったら、つばさで はばたいて 岸へ
+          W.vy = Math.max(W.vy, 1.6);
+          const out = W.vx * ux + W.vz * uz;
+          if (out < 2) {
+            W.vx += (2 - out) * ux;
+            W.vz += (2 - out) * uz;
+          }
+          if (!W.flying) {
+            W.flying = true;
+            W.jumped = true;
+            this.flapT = 0;
+          }
+        } else continue;
+        if (!W.lakeWarned) {
+          W.lakeWarned = true;
+          this.caption(
+            'メタンの {湖|みずうみ}だ！',
+            'くろく {光|ひか}るのは えきたいの メタン（−180℃）。{水|みず}より かるいので、{人|ひと}は うかばずに しずんで しまう。つばさで {上|うえ}を とんで ながめよう！',
+          );
+        }
+      }
+      if (W.lakeWarned && this.lakes.every(([lx, lz, lr]) => Math.hypot(nx - lx, nz - lz) > lr + 0.03)) W.lakeWarned = false;
       const rr = Math.hypot(nx, nz);
       if (rr > WALK_RADIUS) {
         nx *= WALK_RADIUS / rr;
@@ -1221,7 +1391,15 @@ export class DiveScene {
         W.ground = true;
         W.vy = 0;
         const jh = (W.jumpMax - W.jumpBase) * 1000;
-        if (W.jumped && jh > 0.2) {
+        if (W.flying) {
+          W.flying = false;
+          W.best = Math.max(W.best, jh);
+          this.bigText(`${fmt(jh, jh < 10 ? 1 : 0)} m まで とんだ！`);
+          this.caption(
+            `${fmt(jh, jh < 10 ? 1 : 0)} m の {高|たか}さまで とんだ！`,
+            'タイタンは {空気|くうき}が こくて（{地球|ちきゅう}の 4{倍|ばい}）、{重力|じゅうりょく}が よわい（{地球|ちきゅう}の 7ぶんの1）。だから つばさで {空気|くうき}を おせば、{人|ひと}も {鳥|とり}のように とべる。{地球|ちきゅう}では {人|ひと}の うでの {力|ちから}では とても むりなんだ。',
+          );
+        } else if (W.jumped && jh > 0.2) {
           W.best = Math.max(W.best, jh);
           const ratio = jh / EARTH_JUMP;
           this.bigText(`ジャンプ ${fmt(jh, 1)} m！`);
@@ -1439,18 +1617,19 @@ export class DiveScene {
       const g = def.gravity / 9.81;
       const atm = atmosphereAt(def, 0);
       const air = Math.max(0, (W.y - (this.terrainSample!(W.x, W.z) + PELVIS)) * 1000);
-      rows.push(['{重力|じゅうりょく}', `{地球|ちきゅう}の ${fmt(g, 2)}{倍|ばい}`, g < 0.2 ? '（6ぶんの1）' : undefined]);
+      rows.push(['{重力|じゅうりょく}', `{地球|ちきゅう}の ${fmt(g, 2)}{倍|ばい}`, g < 0.2 ? `（${Math.round(1 / g)}ぶんの1）` : undefined]);
       rows.push(['30kgの{子|こ}の おもさ', `${fmt(30 * g, 1)} kg`]);
-      rows.push(['ジャンプ', W.best > 0 ? `さいこう ${fmt(W.best, 1)} m` : 'まだ とんでいない', `{地球|ちきゅう}なら ${fmt(EARTH_JUMP, 1)} m`]);
+      if (def.canFly) rows.push(['とんだ {高|たか}さ', W.best > 0 ? `さいこう ${fmt(W.best, W.best < 10 ? 1 : 0)} m` : 'まだ とんでいない', '{地球|ちきゅう}では とべない']);
+      else rows.push(['ジャンプ', W.best > 0 ? `さいこう ${fmt(W.best, 1)} m` : 'まだ とんでいない', `{地球|ちきゅう}なら ${fmt(EARTH_JUMP, 1)} m`]);
       rows.push(['いまの {高|たか}さ', `${fmt(air, 1)} m`]);
-      rows.push(['おんど', Number.isNaN(atm.celsius) ? '—' : `${fmt(atm.celsius)}℃`]);
+      rows.push(['おんど', temperatureText(atm.celsius)]);
       rows.push(['{着陸|ちゃくりく}した {場所|ばしょ}から', `${fmt(Math.hypot(W.x, W.z) * 1000)} m`]);
     } else {
       const atm = atmosphereAt(def, st.alt);
       const p = pressureText(atm.bar);
       rows.push(['たかさ', altitudeText(def, st.alt, st.land)]);
       rows.push(['{気圧|きあつ}', p.main, p.sub]);
-      rows.push(['おんど', Number.isNaN(atm.celsius) ? '—' : `${fmt(atm.celsius)}℃`]);
+      rows.push(['おんど', temperatureText(atm.celsius)]);
       rows.push(['はやさ', speedText(st.speed)]);
       rows.push(['ほんとうの じかん', elapsedText(st.real)]);
     }

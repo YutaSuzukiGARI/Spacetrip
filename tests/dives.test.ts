@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getBody } from '../src/data/bodies';
-import { altitudeText, elapsedText, pressureText, speedText } from '../src/explore/dive';
+import { altitudeText, elapsedText, jpNum, pressureText, speedText, temperatureText } from '../src/explore/dive';
 import { DIVES, atmosphereAt, diveStateAt, envAt, plasmaAt } from '../src/explore/dives';
 import { TEXTURE_KEYS } from '../src/scene/textureRecipes';
 import { NASA_TEXTURES } from '../src/scene/textures';
@@ -30,7 +30,10 @@ describe('降下体験のデータ', () => {
 
       it('下へ行くほど気圧が高くなる', () => {
         let prev = 0;
-        for (let alt = def.profile[0][0]; alt >= def.profile[def.profile.length - 1][0]; alt -= 1) {
+        const top = def.profile[0][0];
+        const bottom = def.profile[def.profile.length - 1][0];
+        const step = Math.max(1, (top - bottom) / 50_000);
+        for (let alt = top; alt >= bottom; alt -= step) {
           const { bar } = atmosphereAt(def, alt);
           expect(bar).toBeGreaterThanOrEqual(prev);
           prev = bar;
@@ -98,6 +101,17 @@ describe('表示の文字', () => {
     expect(pressureText(1e-9).main).toBe('ほぼ 0');
   });
 
+  it('太陽：大きな数は 万・億 で', () => {
+    expect(jpNum(6_100_000)).toBe('610{万|まん}');
+    expect(jpNum(2.5e11)).toBe('2500{億|おく}');
+    expect(jpNum(3_000)).toBe('3,000');
+    expect(altitudeText(DIVES.sun, 6_100_000, false)).toBe('{表面|ひょうめん}まで 610{万|まん} km');
+    expect(altitudeText(DIVES.sun, -680_000, false)).toBe('{中心|ちゅうしん}まで 1.6{万|まん} km');
+    expect(temperatureText(15_000_000)).toBe('1500{万|まん}℃');
+    expect(temperatureText(-179)).toBe('-179℃');
+    expect(pressureText(2.5e11).sub).toBe('{地球|ちきゅう}の 2500{億|おく}{倍|ばい}');
+  });
+
   it('高さ・速さ・時間', () => {
     expect(altitudeText(DIVES.jupiter, -150, false)).toBe('{雲|くも}の {下|した} 150 km');
     expect(altitudeText(DIVES.venus, 0.5, false)).toBe('{地面|じめん}まで 500 m');
@@ -123,8 +137,22 @@ describe('地表の重力', () => {
     expect(DIVES.venus.gravity / DIVES.earth.gravity).toBeCloseTo(0.9, 1);
   });
 
+  it('タイタン：同じ力のジャンプで地球の約 7 倍、空気は地球の約 1.5 倍の気圧', () => {
+    expect(jump(DIVES.titan.gravity) / jump(DIVES.earth.gravity)).toBeCloseTo(7.26, 1);
+    expect(atmosphereAt(DIVES.titan, 0).bar).toBeCloseTo(1.47, 2);
+    expect(atmosphereAt(DIVES.titan, 0).celsius).toBeCloseTo(-179, 0);
+    expect(DIVES.titan.canFly).toBe(true);
+  });
+
+  it('太陽：中心は 1500 万℃', () => {
+    const end = DIVES.sun.keys[DIVES.sun.keys.length - 1];
+    expect(atmosphereAt(DIVES.sun, -695_000).celsius).toBe(15_000_000);
+    expect(end.alt).toBeGreaterThan(-DIVES.sun.radiusKm);
+    expect(atmosphereAt(DIVES.sun, 0).celsius).toBeCloseTo(5500, -2);
+  });
+
   it('地面のある星はすべて歩ける', () => {
-    for (const id of ['earth', 'moon', 'mercury', 'venus', 'mars'] as const) {
+    for (const id of ['earth', 'moon', 'mercury', 'venus', 'mars', 'titan'] as const) {
       expect(DIVES[id].terrain).toBeTruthy();
       expect(DIVES[id].keys.some((k) => k.land)).toBe(true);
     }

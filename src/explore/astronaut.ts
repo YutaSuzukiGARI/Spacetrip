@@ -6,6 +6,7 @@
  * - dive：うつぶせで手足を広げたスカイダイビング
  * - hang：パラシュートにぶら下がる
  * - stand：地面に立って両手を広げる
+ * - fly：タイタンで つばさを はばたいて とぶ
  */
 import {
   AdditiveBlending,
@@ -24,6 +25,8 @@ import {
   SphereGeometry,
   BoxGeometry,
   DoubleSide,
+  Shape,
+  ShapeGeometry,
 } from 'three';
 
 const M = 0.001; // 1 m を km で
@@ -43,7 +46,7 @@ interface Pose {
   knee: number;
 }
 
-export type AstroState = 'dive' | 'hang' | 'stand' | 'walk' | 'air';
+export type AstroState = 'dive' | 'hang' | 'stand' | 'walk' | 'air' | 'fly';
 
 const POSES: Record<AstroState, Pose> = {
   dive: { body: Math.PI / 2 - 0.12, shoulder: 1.75, shoulderFwd: 0.35, elbow: 0.75, hip: 0.32, hipFwd: -0.15, knee: 0.9 },
@@ -51,6 +54,8 @@ const POSES: Record<AstroState, Pose> = {
   stand: { body: 0, shoulder: 1.3, shoulderFwd: -0.1, elbow: 0.12, hip: 0.07, hipFwd: 0, knee: 0.04 },
   walk: { body: 0.08, shoulder: 0.25, shoulderFwd: 0, elbow: 0.35, hip: 0.05, hipFwd: 0, knee: 0.15 },
   air: { body: 0.05, shoulder: 2.3, shoulderFwd: 0.2, elbow: 0.3, hip: 0.12, hipFwd: 0.5, knee: 1.0 },
+  // 体を前にたおし、腕を広げて つばさを ほぼ水平に
+  fly: { body: 1.2, shoulder: 1.5, shoulderFwd: 0.1, elbow: 0.08, hip: 0.25, hipFwd: -0.25, knee: 0.25 },
 };
 
 function lerp(a: number, b: number, t: number): number {
@@ -65,6 +70,8 @@ export class Astronaut {
   private suit: MeshStandardMaterial;
   private chute = new Group();
   private flame: Mesh;
+  /** タイタン用のつばさ（腕につける） */
+  private wings: Mesh[] = [];
   private pose: Pose = { ...POSES.dive };
   private chuteOpen = 0;
   private jet = 0;
@@ -123,6 +130,34 @@ export class Astronaut {
     ];
     this.root.add(this.body);
 
+    // つばさ：腕から手の先までと、腕と体のあいだに広がる まく（ムササビや コウモリのように）。
+    // 腕の座標では、腕が -Y。まくは 体の がわ（右腕は -X、左腕は +X）へ広がる
+    const wingMat = new MeshStandardMaterial({ color: new Color('#ff8a3d'), roughness: 0.7, side: DoubleSide, transparent: true, opacity: 0.94 });
+    const ribMat = new MeshStandardMaterial({ color: new Color('#f4f2ee'), roughness: 0.6 });
+    // [腕にそった位置, 体の がわへの はば]（m）
+    const outline: Array<[number, number]> = [
+      [0, 0.04], [-0.65, 0.07], [-1.15, 0.03], [-1.65, -0.08], [-1.52, -0.34], [-1.18, -0.56], [-0.72, -0.72], [-0.28, -0.74], [0, -0.5],
+    ];
+    this.arms.forEach((arm, i) => {
+      const s = i === 0 ? -1 : 1;
+      const shape = new Shape();
+      outline.forEach(([y, w], k) => (k === 0 ? shape.moveTo(s * w * M, y * M) : shape.lineTo(s * w * M, y * M)));
+      shape.closePath();
+      const wing = new Mesh(new ShapeGeometry(shape), wingMat);
+      wing.position.z = -0.03 * M;
+      // 白い ほね（羽の すじ）
+      for (const [y, w] of [[-1.65, -0.08], [-1.18, -0.56], [-0.6, -0.73]] as const) {
+        const len = Math.hypot(y, w);
+        const rib = new Mesh(new CylinderGeometry(0.014 * M, 0.02 * M, len * M, 5), ribMat);
+        rib.position.set((s * w * M) / 2, (y * M) / 2, 0);
+        rib.rotation.z = Math.atan2(-s * w, y) + Math.PI;
+        wing.add(rib);
+      }
+      wing.visible = false;
+      arm.upper.add(wing);
+      this.wings.push(wing);
+    });
+
     // パラシュート（オレンジと白のしま）
     const canopyMat = new MeshStandardMaterial({ color: new Color('#ff8a3d'), roughness: 0.8, side: DoubleSide, transparent: true });
     const canopyMat2 = new MeshStandardMaterial({ color: new Color('#f4f2ee'), roughness: 0.8, side: DoubleSide, transparent: true });
@@ -168,7 +203,7 @@ export class Astronaut {
     });
   }
 
-  /** 影を落とす部品（体・手足・ヘルメット。炎とパラシュートは除く） */
+  /** 影を落とす部品（体・手足・ヘルメット・つばさ。炎とパラシュートは除く） */
   shadowCasters(): Mesh[] {
     const out: Mesh[] = [];
     this.body.traverse((o) => {
@@ -177,12 +212,18 @@ export class Astronaut {
     return out;
   }
 
+  /** つばさを つける・はずす */
+  setWings(on: boolean): void {
+    for (const w of this.wings) w.visible = on;
+  }
+
   /**
    * @param t 時間
    * @param state ポーズ
    * @param stride 歩くときの足の振り（位相 [rad] と大きさ 0–1）
    * @param wind 手足のばたつき 0–1
    * @param heat 宇宙服が熱で光る強さ 0–1
+   * @param beat はばたきで腕を上下させる角度 [rad]
    */
   update(
     dt: number,
@@ -193,6 +234,7 @@ export class Astronaut {
     wind: number,
     heat: number,
     stride: { phase: number; amount: number } = { phase: 0, amount: 0 },
+    beat = 0,
   ): void {
     const target = POSES[state];
     const k = 1 - Math.exp(-dt * 2.5);
@@ -206,7 +248,7 @@ export class Astronaut {
     const swing = (i: number) => Math.sin(stride.phase + (i === 0 ? 0 : Math.PI)) * stride.amount;
     this.arms.forEach((arm, i) => {
       const s = i === 0 ? -1 : 1;
-      arm.upper.rotation.set(-p.shoulderFwd + w(7.1, i) * 0.12 + swing(1 - i) * 0.6, 0, s * (p.shoulder + w(5.3, i * 2) * 0.15));
+      arm.upper.rotation.set(-p.shoulderFwd + w(7.1, i) * 0.12 + swing(1 - i) * 0.6, 0, s * (p.shoulder + beat + w(5.3, i * 2) * 0.15));
       arm.lower.rotation.set(-p.elbow + w(8.7, i + 3) * 0.12, 0, 0);
     });
     this.legs.forEach((leg, i) => {

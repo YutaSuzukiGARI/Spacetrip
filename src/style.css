@@ -1779,6 +1779,8 @@ rt {
 
 .dv-jump {
   position: absolute;
+  white-space: nowrap;
+  padding: 0 !important;
   right: max(24px, env(safe-area-inset-right));
   bottom: max(86px, calc(env(safe-area-inset-bottom) + 70px));
   width: 104px;
@@ -1797,6 +1799,13 @@ rt {
 
 .dv-jump:active {
   transform: scale(0.94);
+}
+
+.dv-jump small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.9;
 }
 
 .dv-keys {

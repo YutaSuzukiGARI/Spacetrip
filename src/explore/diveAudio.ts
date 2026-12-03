@@ -105,6 +105,27 @@ export class DiveAudio {
     src.stop(t + 3.2);
   }
 
+  /** つばさの はばたき（バサッ） */
+  flap(): void {
+    if (!this.ctx || !this.noise || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(380, t);
+    f.frequency.exponentialRampToValueAtTime(160, t + 0.3);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1.1, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + 0.4);
+  }
+
   /** 着地のドスン */
   thud(): void {
     if (!this.ctx || !this.master) return;
