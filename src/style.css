@@ -2347,3 +2347,775 @@ body[data-mode='free'] #touch-pad {
     font-size: 12.5px;
   }
 }
+
+/* ═════════ スマホ：文字のパネルを小さく（けしきが見えるように） ═════════
+   たて（はば 640px 以下）と よこ（たかさ 500px 以下）の両方。src/ui/collapse.ts と同じ条件 */
+
+/* 字幕は タップで ひらく／たたむ。スマホでは 読みおわるころに 見出しだけに なる */
+.dv-caption.show {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.dv-caption.mini {
+  width: auto;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px;
+}
+
+.dv-caption.mini p {
+  display: none;
+}
+
+.dv-caption.mini .dv-cap-title {
+  margin-bottom: 0;
+}
+
+.dv-caption.mini::after {
+  content: '▸ よむ';
+  margin: 0 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8c8ff;
+}
+
+@media (max-width: 640px), (max-height: 500px) {
+  /* ── 太陽系の画面 ── */
+  #telemetry {
+    min-width: 0;
+    padding: 6px 10px;
+  }
+
+  .t-grid {
+    display: none;
+  }
+
+  .speed {
+    margin: 0;
+  }
+
+  .speed-main {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .speed-sub {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  #clock {
+    padding: 6px 8px;
+  }
+
+  #sim-date {
+    font-size: 11.5px;
+    margin-bottom: 4px;
+  }
+
+  #info-card {
+    padding: 8px 12px 10px;
+  }
+
+  #info-card h2 {
+    display: inline;
+    font-size: 18px;
+  }
+
+  #info-en {
+    display: inline;
+    margin-left: 8px;
+    font-size: 10px;
+  }
+
+  #info-card .close {
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .info-explore {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 2px;
+  }
+
+  .info-explore .explore-btn {
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    border-radius: 999px;
+  }
+
+  .info-explore .ic {
+    font-size: 15px;
+  }
+
+  #info-more {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  #info-card:not(.expanded) #info-desc,
+  #info-card:not(.expanded) #info-facts,
+  #info-card:not(.expanded) #info-live {
+    display: none;
+  }
+
+  #info-live {
+    margin: 8px 0;
+  }
+
+  #info-warp {
+    width: auto;
+    margin: 4px 0 0 10px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+  }
+
+  #info-card.expanded #info-warp {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  #toast {
+    padding: 6px 14px;
+    border-radius: 14px;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  #warp-banner {
+    padding: 6px 8px 6px 12px;
+    font-size: 12px;
+  }
+
+  /* ── 体験画面のあたま（もどる・題名・タブ） ── */
+  .ex-top {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px 8px;
+  }
+
+  .ex-back {
+    padding: 5px 10px !important;
+    font-size: 12px;
+  }
+
+  .ex-title {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 2.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ex-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ex-tabs:empty {
+    display: none;
+  }
+
+  .ex-tabs button {
+    flex: none;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  /* ── 説明パネル（なかを のぞく・環 など） ── */
+  .ex-panel {
+    max-height: 40%;
+    padding: 8px 12px 10px;
+    border-radius: 14px;
+  }
+
+  .ex-panel h3 {
+    margin-bottom: 2px;
+    font-size: 15px;
+  }
+
+  .ex-panel p {
+    margin-bottom: 6px;
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .ex-facts {
+    margin-bottom: 6px;
+  }
+
+  .ex-facts .fl {
+    font-size: 10px;
+  }
+
+  .ex-facts b {
+    font-size: 12px;
+  }
+
+  .ex-legend {
+    gap: 4px;
+  }
+
+  .ex-legend li {
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+
+  .ex-legend b {
+    font-size: 13px;
+  }
+
+  .ex-legend span:not(.sw) {
+    font-size: 12px;
+  }
+
+  .ex-legend .sw {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+  }
+
+  .ex-nav button {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  /* ── 3D の降下・着陸 ── */
+  .dv-depth {
+    left: max(6px, env(safe-area-inset-left));
+    top: 84px;
+    bottom: 150px;
+    width: 18px;
+  }
+
+  .dv-mark span {
+    display: none;
+  }
+
+  .dv-mark::before {
+    width: 10px;
+  }
+
+  .dv-marker {
+    left: 1px;
+    width: 12px;
+    height: 12px;
+    box-shadow: 0 0 0 3px rgba(127, 212, 255, 0.45), 0 0 12px #7fd4ff;
+  }
+
+  /* 計器は 右上に 小さく。タップで ぜんぶ 見られる */
+  .dv-gauges,
+  .bh-hud .dv-gauges {
+    top: 84px;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    max-width: 62%;
+    min-width: 0;
+    padding: 4px 8px;
+    gap: 1px;
+    grid-template-columns: 1fr;
+    border-radius: 10px;
+    background: rgba(4, 8, 18, 0.4);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .dv-gauges div,
+  .bh-hud .dv-gauges div {
+    grid-template-columns: auto 1fr;
+    gap: 6px;
+  }
+
+  .dv-gauges div:first-child,
+  .bh-hud .dv-gauges div:first-child {
+    grid-column: auto;
+  }
+
+  .dv-gauges dt {
+    font-size: 9.5px;
+  }
+
+  .dv-gauges dd,
+  .bh-hud .dv-gauges dd {
+    font-size: 12.5px;
+    text-align: right;
+  }
+
+  .dv-gauges small {
+    font-size: 9.5px;
+  }
+
+  .dv-gauges:not(.open) div:nth-child(n + 5),
+  .dv-gauges:not(.open) small,
+  .bh-hud .dv-gauges:not(.open) div:nth-child(n + 4) {
+    display: none;
+  }
+
+  .bh-hud .dv-gauges.open div,
+  .bh-hud .dv-gauges.open small {
+    display: grid;
+  }
+
+  .bh-hud .dv-gauges.open small {
+    display: block;
+  }
+
+  .dv-gauges::after {
+    content: '▾ くわしく';
+    justify-self: end;
+    font-size: 9.5px;
+    color: #8fb4e0;
+  }
+
+  .dv-gauges.open::after {
+    content: '▴ たたむ';
+  }
+
+  .dv-gauges:empty {
+    display: none;
+  }
+
+  .dv-guess {
+    top: 84px;
+    left: 30px;
+    translate: none;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .dv-big {
+    font-size: clamp(26px, 8vw, 48px);
+  }
+
+  .dv-caption {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 48px);
+    width: calc(100% - 16px);
+    max-width: 560px;
+    padding: 6px 10px 7px;
+    border-width: 1.5px;
+    border-radius: 12px;
+  }
+
+  .dv-cap-title {
+    margin-bottom: 2px;
+    padding: 1px 9px;
+    font-size: 13.5px;
+  }
+
+  .dv-caption p {
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .dv-controls {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .dv-controls button {
+    min-width: 38px;
+    height: 38px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  /* 「せいこう！」は まんなかでなく 下に */
+  .dv-end {
+    top: auto;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 48px);
+    translate: none;
+    padding: 8px 10px 10px;
+    border-radius: 14px;
+  }
+
+  .dv-end-title {
+    margin-bottom: 6px;
+    font-size: 15px;
+  }
+
+  .dv-end-buttons {
+    gap: 6px;
+  }
+
+  .dv-end-buttons button {
+    padding: 6px 11px !important;
+    font-size: 12.5px;
+  }
+
+  .dive-hud:has(.dv-end:not([hidden])) .dv-caption {
+    top: 84px;
+    bottom: auto;
+  }
+
+  .dive-hud:has(.dv-end:not([hidden])) .dv-gauges,
+  .dive-hud:has(.dv-end:not([hidden])) .dv-depth {
+    display: none;
+  }
+
+  /* 歩くとき：計器（2 れつ）と字幕は 上、宇宙飛行士は まんなか */
+  .dive-hud.walking .dv-gauges {
+    top: 84px;
+    bottom: auto;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    max-width: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px 10px;
+  }
+
+  .dive-hud.walking .dv-gauges::after {
+    grid-column: 1 / -1;
+  }
+
+  .dive-hud.walking .dv-gauges div:nth-child(5),
+  .dive-hud.walking .dv-gauges div:nth-child(6) {
+    display: none;
+  }
+
+  .dive-hud.walking .dv-gauges.open div:nth-child(5),
+  .dive-hud.walking .dv-gauges.open div:nth-child(6) {
+    display: grid;
+  }
+
+  .dive-hud.walking .dv-caption {
+    top: 154px;
+    bottom: auto;
+    width: calc(100% - 16px);
+  }
+
+  .dv-jump {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+    width: 84px;
+    height: 84px;
+    font-size: 16px !important;
+  }
+
+  .dv-jump2 {
+    right: calc(max(14px, env(safe-area-inset-right)) + 92px);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 44px);
+    width: 68px;
+    height: 68px;
+    font-size: 12.5px !important;
+  }
+
+  .dv-stick {
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px));
+    width: 108px;
+    height: 108px;
+  }
+
+  .dv-knob {
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+  }
+
+  /* ── ブラックホール ── */
+  .bh-modes {
+    top: 48px;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    translate: none;
+    justify-content: center;
+  }
+
+  .bh-modes button {
+    flex: 0 1 auto;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  .bh-hud .dv-gauges {
+    top: 86px;
+  }
+
+  .bh-hud .dv-depth {
+    top: 90px;
+  }
+
+  .bh-note {
+    display: none;
+  }
+
+  /* ── もしも いきものが いたら？ ── */
+  .lab-ui {
+    gap: 6px;
+    max-height: 46%;
+    padding: 8px 10px;
+    border-radius: 14px;
+  }
+
+  .lab-animals button {
+    padding: 6px 4px !important;
+    font-size: 13px;
+  }
+
+  .lab-intro {
+    font-size: 12.5px;
+    line-height: 1.75;
+  }
+
+  .lab-env {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .lab-go {
+    padding: 8px !important;
+    font-size: 15px;
+  }
+
+  .lab-feed li {
+    grid-template-columns: 24px 1fr;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .lab-feed .ic {
+    font-size: 18px;
+  }
+
+  .lab-feed b {
+    font-size: 13.5px;
+  }
+
+  .lab-feed p {
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .lab-res-title {
+    font-size: 16px;
+  }
+
+  .lab-result p {
+    font-size: 12.5px;
+    line-height: 1.75;
+  }
+
+  .lab-note {
+    font-size: 10px;
+    line-height: 1.6;
+  }
+}
+
+/* スマホを たてに もったとき */
+@media (max-width: 640px) {
+  #info-card {
+    top: 84px;
+    max-height: calc(100% - 300px);
+  }
+
+  #toast {
+    top: auto;
+    bottom: calc(max(var(--gutter), env(safe-area-inset-bottom)) + 186px);
+  }
+
+  #bottom-bar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  #bottom-bar .buttons button {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}
+
+/* スマホを よこに もったとき：パネルは 右に よせて、まんなかを あける */
+@media (max-height: 500px) {
+  #info-card {
+    top: 76px;
+    bottom: auto;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    width: min(300px, 42%);
+    max-height: calc(100% - 140px);
+  }
+
+  #toast {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+    max-width: 44%;
+  }
+
+  #destinations {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: none;
+  }
+
+  #dest-toggle {
+    bottom: 72px;
+  }
+
+  #touch-pad {
+    bottom: 72px;
+    padding: 6px;
+    gap: 6px;
+  }
+
+  #touch-pad button {
+    width: 64px;
+    height: 48px;
+    font-size: 18px;
+  }
+
+  #touch-pad #touch-fwd {
+    height: 60px;
+  }
+
+  #touch-pad .pad-hint {
+    display: none;
+  }
+
+  .dv-depth {
+    top: 50px;
+    bottom: 64px;
+  }
+
+  .dv-gauges,
+  .bh-hud .dv-gauges {
+    top: 48px;
+    max-width: 40%;
+  }
+
+  .dv-guess {
+    top: 50px;
+  }
+
+  .dv-caption {
+    width: min(520px, calc(100% - 16px));
+  }
+
+  /* せいこう！と 字幕を ならべる */
+  .dv-end {
+    left: auto;
+    width: min(360px, 46%);
+  }
+
+  .dive-hud:has(.dv-end:not([hidden])) .dv-caption {
+    top: 48px;
+    left: max(8px, env(safe-area-inset-left));
+    translate: 0 0;
+    width: min(440px, 50%);
+  }
+
+  .dive-hud.walking .dv-gauges {
+    top: 48px;
+    left: auto;
+    max-width: 40%;
+    grid-template-columns: 1fr;
+  }
+
+  .dive-hud.walking .dv-caption {
+    top: 48px;
+    left: max(8px, env(safe-area-inset-left));
+    translate: 0 0;
+    width: min(460px, 54%);
+  }
+
+  .dv-stick {
+    width: 96px;
+    height: 96px;
+  }
+
+  .dv-jump {
+    width: 76px;
+    height: 76px;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+  }
+
+  .dv-jump2 {
+    right: calc(max(14px, env(safe-area-inset-right)) + 84px);
+    width: 62px;
+    height: 62px;
+  }
+
+  .dv-keys {
+    display: none;
+  }
+
+  .bh-modes {
+    top: 8px;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    justify-content: flex-end;
+  }
+
+  .bh-hud .dv-gauges {
+    top: 48px;
+  }
+
+  .bh-hud .dv-depth {
+    top: 52px;
+  }
+
+  /* 説明パネルは 右、絵は 左 */
+  .ex-panel,
+  .explore[data-mode='inside'] .ex-panel {
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    top: 48px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    translate: none;
+    width: 46%;
+    max-height: none;
+  }
+
+  .ex-facts {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+  }
+
+  .ex-facts .fact {
+    padding: 3px 6px;
+  }
+
+  .explore[data-view='visit'] #ex-canvas,
+  .explore[data-mode='inside'] #ex-canvas3d {
+    top: 0;
+    width: 54%;
+    height: 100%;
+  }
+
+  .lab-ui {
+    top: 48px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    width: 46%;
+    max-height: none;
+  }
+}
+
+/* たたんだ字幕は 見出しの はばだけ（歩くとき・おわったときの はば指定より 優先） */
+.dv-caption.mini {
+  width: auto !important;
+  white-space: nowrap;
+}
+
+@media (max-height: 500px) {
+  /* ブラックホール：右上の えらぶボタンと 題名が かさならないように */
+  .explore[data-view='blackhole'] .ex-top {
+    right: min(380px, 48%);
+  }
+}

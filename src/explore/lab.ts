@@ -213,11 +213,13 @@ export class Lab {
     if (!p) return;
     const t = this.time;
     const L = this.look;
-    // 生き物は画面の左寄り（右に説明パネルがあるため）。スマホは上寄り
-    const wide = w > 900;
-    const cx = wide ? (w - 420) / 2 : w / 2;
+    // 生き物は画面の左寄り（右に説明パネルがあるため）。スマホ（たて）は上寄り
+    // スマホを よこにしたときも、パネルは右（style.css と同じ条件）
+    const wide = w > 900 || (h <= 500 && w > h * 1.3);
+    const panelW = w > 900 ? 420 : Math.round(w * 0.46) + 16;
+    const cx = wide ? (w - panelW) / 2 : w / 2;
     const horizon = wide ? h * 0.62 : h * 0.3;
-    const m = Math.min(wide ? w - 420 : w, h);
+    const m = Math.min(wide ? w - panelW : w, h);
 
     // 空
     const sky = ctx.createLinearGradient(0, 0, 0, horizon);

@@ -23,6 +23,7 @@ import {
 } from 'three';
 import { Astronaut } from '../explore/astronaut';
 import { DiveAudio } from '../explore/diveAudio';
+import { autoCollapse, toggleOnTap } from '../ui/collapse';
 import { ruby } from '../ui/ruby';
 import {
   BLACK_HOLES,
@@ -336,6 +337,8 @@ export class BlackHoleScene {
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
+    autoCollapse($('bh-caption'));
+    toggleOnTap($('bh-gauges'));
     $('bh-play').addEventListener('click', () => this.setPlaying(!this.playing));
     $('bh-skip').addEventListener('click', () => this.skip());
     $('bh-replay').addEventListener('click', () => this.restart());

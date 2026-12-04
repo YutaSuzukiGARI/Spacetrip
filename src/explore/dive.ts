@@ -48,6 +48,7 @@ import { getBody } from '../data/bodies';
 import { mulberry32, fbm } from '../scene/noise';
 import { createAtmosphereMaterial } from '../scene/shaders';
 import type { TextureFactory } from '../scene/textures';
+import { autoCollapse, toggleOnTap } from '../ui/collapse';
 import { ruby } from '../ui/ruby';
 import { Astronaut, type AstroState } from './astronaut';
 import { DiveAudio } from './diveAudio';
@@ -637,6 +638,8 @@ export class DiveScene {
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
+    autoCollapse($('dv-caption'));
+    toggleOnTap($('dv-gauges'));
     $('dv-play').addEventListener('click', () => this.setPlaying(!this.playing));
     $('dv-skip').addEventListener('click', () => this.skip());
     $('dv-replay').addEventListener('click', () => this.restart());
