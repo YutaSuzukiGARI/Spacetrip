@@ -14,7 +14,8 @@ export class InputManager {
   private lastTap = new Map<string, number>();
   /** マウスの位置（画面中央が 0、短い辺の 0.35 倍で ±1） */
   private mouse = { x: 0, y: 0, inside: false, active: false, left: false, right: false, middle: false };
-  private touchStick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+  /** fixed：左下の決まった場所のスティック（指をすべらせなくても、押した位置で曲がる） */
+  private touchStick = { id: -1, ox: 0, oy: 0, x: 0, y: 0, fixed: false };
   private touchButtons = { fire: false, special: false, boost: false };
   /**
    * スマホでは PointerEvent ではなく TouchEvent を直接使う。
@@ -100,13 +101,7 @@ export class InputManager {
       // ポーズなど、ふつうのボタンはクリックとして通す
       if (target?.closest('button')) continue;
       handled = true;
-      if (t.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) {
-        const st = this.touchStick;
-        st.id = t.identifier;
-        st.ox = st.x = t.clientX;
-        st.oy = st.y = t.clientY;
-        this.lastDevice = 'touch';
-      }
+      if (t.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) this.startStick(t.identifier, t.clientX, t.clientY);
     }
     if (handled && e.cancelable) e.preventDefault();
   };
@@ -134,10 +129,34 @@ export class InputManager {
     }
   };
 
+  /**
+   * 左下のスティックのいつもの位置（画面座標）。
+   * スマホのアプリの中では、指をすべらせるとアプリの画面操作に取られて入力が切れることがある。
+   * そのため、この近くを押したら「押した位置そのもの」でかたむける（すべらせなくても曲がれる）。
+   */
+  stickHome(): { x: number; y: number } {
+    const r = this.surface.getBoundingClientRect();
+    const rad = this.stickRadius;
+    return { x: r.left + Math.max(rad + 24, r.width * 0.14), y: r.top + r.height - rad - 34 };
+  }
+
+  private startStick(id: number, x: number, y: number): void {
+    const st = this.touchStick;
+    const home = this.stickHome();
+    st.id = id;
+    st.fixed = Math.hypot(x - home.x, y - home.y) < this.stickRadius * 2.4;
+    st.ox = st.fixed ? home.x : x;
+    st.oy = st.fixed ? home.y : y;
+    st.x = x;
+    st.y = y;
+    this.lastDevice = 'touch';
+  }
+
   private moveStick(x: number, y: number): void {
     const st = this.touchStick;
     st.x = x;
     st.y = y;
+    if (st.fixed) return;
     // 指が円の外まで行ったら、スティックの中心もついてくる（戻したときにすぐ反応する）
     const r = this.stickRadius;
     const dx = st.x - st.ox;
@@ -230,7 +249,7 @@ export class InputManager {
 
   /** 仮想スティックの半径（ピクセル）。スマホの短い辺の 16% */
   get stickRadius(): number {
-    return Math.max(44, Math.min(window.innerWidth, window.innerHeight) * 0.16);
+    return Math.max(48, Math.min(window.innerWidth, window.innerHeight) * 0.18);
   }
 
   private pointerdown = (e: PointerEvent) => {
@@ -250,12 +269,7 @@ export class InputManager {
     } else if (!this.useTouchEvents) {
       // タッチ（TouchEvent が使えない環境）：画面の左側でつかんだら仮想スティック
       const r = this.surface.getBoundingClientRect();
-      if (e.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) {
-        this.touchStick.id = e.pointerId;
-        this.touchStick.ox = this.touchStick.x = e.clientX;
-        this.touchStick.oy = this.touchStick.y = e.clientY;
-        this.lastDevice = 'touch';
-      }
+      if (e.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) this.startStick(e.pointerId, e.clientX, e.clientY);
     }
   };
 

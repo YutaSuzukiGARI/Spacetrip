@@ -169,8 +169,10 @@ export class Overlay {
     const st = input.touchStickState;
     const r = input.stickRadius;
     const active = st.id >= 0;
-    const ox = active ? st.ox : Math.max(r + 24, this.w * 0.14);
-    const oy = active ? st.oy : this.h - r - 34;
+    const home = input.stickHome();
+    const rect = this.canvas.getBoundingClientRect();
+    const ox = (active ? st.ox : home.x) - rect.left;
+    const oy = (active ? st.oy : home.y) - rect.top;
     ctx.save();
     ctx.globalAlpha = active ? 0.9 : 0.35;
     ctx.strokeStyle = 'rgba(160, 240, 255, 0.7)';
@@ -180,9 +182,28 @@ export class Overlay {
     ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // つまみは指の位置だけに動く（勝手には動かさない）
-    const kx = active ? st.x : ox;
-    const ky = active ? st.y : oy;
+    // 4 方向の矢印：「押したほうへ曲がる」ことを形で見せる
+    ctx.fillStyle = 'rgba(160, 240, 255, 0.8)';
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const d = r * 0.78;
+      ctx.beginPath();
+      ctx.moveTo(ox + c * (d + 9), oy + s * (d + 9));
+      ctx.lineTo(ox + c * d - s * 8, oy + s * d + c * 8);
+      ctx.lineTo(ox + c * d + s * 8, oy + s * d - c * 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // つまみは指の位置だけに動く（勝手には動かさない）。円の外を押しているときはふちに
+    let kx = active ? st.x - rect.left : ox;
+    let ky = active ? st.y - rect.top : oy;
+    const kd = Math.hypot(kx - ox, ky - oy);
+    if (kd > r) {
+      kx = ox + ((kx - ox) / kd) * r;
+      ky = oy + ((ky - oy) / kd) * r;
+    }
     ctx.fillStyle = active ? 'rgba(56, 232, 255, 0.75)' : 'rgba(160, 240, 255, 0.4)';
     ctx.shadowColor = '#38e8ff';
     ctx.shadowBlur = active ? 14 : 0;
