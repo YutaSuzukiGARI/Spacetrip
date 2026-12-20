@@ -1397,3 +1397,171 @@ body.touch .hud-top {
     font-size: 0.72rem;
   }
 }
+
+/* ───── とても背の低い画面（スマホのブラウザで、アドレスバーやページの見出しに場所を取られたとき） ─────
+ * 高さ 200px 前後でも、全部のボタンが見えて押せるように詰める。
+ * 戦闘：左上にスコアと細いゲージ、右上にレーダーとポーズ、左下にスティック、右下にボタン 4 つ。
+ */
+@media (max-height: 340px) {
+  /* タイトル */
+  .title-block {
+    transform: none;
+  }
+  .logo {
+    flex-direction: row;
+    gap: 0.3em;
+    font-size: clamp(1.8rem, 16vh, 3rem);
+  }
+  .subtitle {
+    margin: 2px 0 10px;
+    font-size: 0.9rem;
+  }
+  .title-hint,
+  .credit {
+    display: none;
+  }
+  .big-btn {
+    padding: 8px 22px;
+    font-size: 1.05rem;
+    min-height: 44px;
+  }
+
+  /* ハンガー：見出しは戻るボタンとマイ戦艦だけ。性能表は名前の下に小さく */
+  #hangar {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .hangar-head {
+    min-height: 34px;
+    gap: 6px;
+  }
+  .hangar-head h1 {
+    display: none;
+  }
+  .ghost-btn {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .slot-tabs button {
+    padding: 1px 8px;
+    line-height: 1.15;
+  }
+  .hangar-body {
+    margin: 4px 0;
+  }
+  .ship-name {
+    font-size: 0.95rem;
+  }
+  .ship-type,
+  .stats {
+    display: none;
+  }
+  .slot-list button {
+    padding: 2px 8px;
+    font-size: 0.72rem;
+  }
+  .opt {
+    padding: 4px 8px;
+  }
+  .opt .o-desc {
+    display: none;
+  }
+  .hangar-foot {
+    gap: 6px;
+  }
+  .difficulty button {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    min-height: 36px;
+  }
+  .best {
+    display: none;
+  }
+  .launch {
+    font-size: 1rem;
+    padding: 4px 16px;
+    min-height: 40px;
+  }
+
+  /* 戦闘 HUD */
+  .score {
+    font-size: 1.05rem;
+  }
+  .combo {
+    font-size: 0.7rem;
+  }
+  body.touch .hud-gauges {
+    top: calc(max(4px, env(safe-area-inset-top)) + 30px);
+    width: min(130px, 22vw);
+  }
+  body.touch .gauge {
+    grid-template-columns: 1fr;
+    margin-top: 2px;
+  }
+  body.touch .g-label {
+    display: none;
+  }
+  body.touch .g-bar {
+    height: 5px;
+  }
+  .pause-btn {
+    width: 36px;
+    height: 36px;
+    top: max(4px, env(safe-area-inset-top));
+  }
+  body.touch #radar {
+    top: max(4px, env(safe-area-inset-top));
+    right: calc(max(12px, env(safe-area-inset-right)) + 44px);
+    width: 52px;
+    height: 52px;
+  }
+  .hud-top {
+    top: max(4px, env(safe-area-inset-top));
+  }
+  body.touch .hud-top {
+    width: min(40vw, 320px);
+  }
+  .boss-name {
+    display: none;
+  }
+  .boss-bar {
+    height: 7px;
+    margin: 2px 0;
+  }
+  .t-fire {
+    --btn: 66px;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    font-size: 0.9rem;
+  }
+  .t-boost {
+    --btn: 46px;
+    right: calc(max(10px, env(safe-area-inset-right)) + 72px);
+    bottom: max(6px, env(safe-area-inset-bottom));
+    font-size: 0.62rem;
+  }
+  .t-special {
+    --btn: 48px;
+    right: calc(max(10px, env(safe-area-inset-right)) + 74px);
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 52px);
+    font-size: 0.62rem;
+  }
+  .t-dodge {
+    --btn: 46px;
+    right: calc(max(10px, env(safe-area-inset-right)) + 12px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 72px);
+    font-size: 0.62rem;
+  }
+  .t-sub {
+    display: none;
+  }
+
+  /* ポーズ・結果：はみ出したらスクロール */
+  .card {
+    max-height: 96vh;
+    padding: 8px 12px;
+  }
+  #pause .help {
+    display: none;
+  }
+}

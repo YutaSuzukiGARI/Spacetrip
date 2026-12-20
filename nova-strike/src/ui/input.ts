@@ -137,7 +137,8 @@ export class InputManager {
   stickHome(): { x: number; y: number } {
     const r = this.surface.getBoundingClientRect();
     const rad = this.stickRadius;
-    return { x: r.left + Math.max(rad + 24, r.width * 0.14), y: r.top + r.height - rad - 34 };
+    const bottom = r.height < 340 ? 10 : 34;
+    return { x: r.left + Math.max(rad + (r.height < 340 ? 14 : 24), r.width * 0.12), y: r.top + r.height - rad - bottom };
   }
 
   private startStick(id: number, x: number, y: number): void {
@@ -249,7 +250,9 @@ export class InputManager {
 
   /** 仮想スティックの半径（ピクセル）。スマホの短い辺の 16% */
   get stickRadius(): number {
-    return Math.max(48, Math.min(window.innerWidth, window.innerHeight) * 0.18);
+    const m = Math.min(window.innerWidth, window.innerHeight);
+    // 背の低い画面では、上のゲージにかぶらない大きさまで
+    return m < 340 ? Math.max(34, m * 0.24) : Math.max(48, m * 0.18);
   }
 
   private pointerdown = (e: PointerEvent) => {

@@ -240,7 +240,7 @@ export class Game {
   /** タイトルではロゴの下に小さく、ハンガーでは右寄りに戦艦を置く */
   private layoutHangarView(): void {
     const title = this.screen === 'title';
-    this.hangarView.offsetY = title ? 0.3 : 0;
+    this.hangarView.offsetY = title ? (window.innerHeight < 340 ? 0.44 : 0.3) : 0;
     this.hangarView.showRing = !title;
     const stage = $('hangar-stage');
     if (title || stage.offsetParent === null) {
