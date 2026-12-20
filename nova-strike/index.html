@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#05030c" />
+    <meta name="description" content="自分だけの戦艦をカスタムして、宇宙の巨大戦艦を撃破する 3D スペースオペラ シューティング。" />
+    <title>NOVA STRIKE — 銀河戦艦バトル</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 L40 40 L32 34 L24 40 Z' fill='%2338e8ff'/%3E%3Cpath d='M24 40 L32 60 L40 40 L32 46Z' fill='%23ff8a1e'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body data-screen="title">
+    <canvas id="scene" aria-label="ゲーム画面"></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+
+    <!-- タイトル -->
+    <section id="title" class="screen">
+      <div class="title-block">
+        <div class="logo"><span class="logo-nova">NOVA</span><span class="logo-strike">STRIKE</span></div>
+        <div class="subtitle"><ruby>銀河<rt>ぎんが</rt></ruby><ruby>戦艦<rt>せんかん</rt></ruby>バトル</div>
+        <button type="button" id="btn-start" class="big-btn">▶ しゅつげき じゅんび</button>
+        <p class="title-hint">クリック または タップで スタート</p>
+      </div>
+      <p class="credit">背景の惑星画像：NASA（パブリックドメイン）</p>
+    </section>
+
+    <!-- ハンガー（戦艦をえらぶ・カスタム） -->
+    <section id="hangar" class="screen" hidden>
+      <header class="hangar-head">
+        <button type="button" id="btn-hangar-back" class="ghost-btn" aria-label="タイトルへ">◀</button>
+        <h1>ハンガー <small>きみの<ruby>戦艦<rt>せんかん</rt></ruby>を つくろう</small></h1>
+        <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="マイ戦艦"></div>
+      </header>
+      <div class="hangar-body">
+        <nav class="frame-list" id="frame-list" aria-label="フレーム（艦体）"></nav>
+        <div class="hangar-stage" id="hangar-stage">
+          <div class="ship-name" id="ship-name"></div>
+          <div class="ship-type" id="ship-type"></div>
+          <p class="drag-hint">ドラッグで まわせるよ</p>
+        </div>
+        <aside class="custom-panel" id="custom-panel">
+          <div class="slot-list" id="slot-list"></div>
+          <div class="option-list" id="option-list"></div>
+          <div class="stats" id="stats"></div>
+        </aside>
+      </div>
+      <footer class="hangar-foot">
+        <div class="difficulty" id="difficulty" role="radiogroup" aria-label="むずかしさ"></div>
+        <div class="best" id="best-score"></div>
+        <button type="button" id="btn-launch" class="big-btn launch">🚀 しゅつげき！</button>
+      </footer>
+    </section>
+
+    <!-- 戦闘 HUD -->
+    <section id="hud" class="screen" hidden>
+      <div class="hud-score">
+        <div class="score" id="hud-score">0</div>
+        <div class="combo" id="hud-combo"></div>
+      </div>
+      <div class="hud-top">
+        <div class="wave" id="hud-wave"></div>
+        <div class="boss" id="hud-boss" hidden>
+          <div class="boss-name" id="boss-name"></div>
+          <div class="boss-bar"><div class="boss-fill" id="boss-fill"></div><div class="boss-mark"></div></div>
+          <div class="boss-hint" id="boss-hint"></div>
+        </div>
+      </div>
+      <button type="button" id="btn-pause" class="pause-btn" aria-label="ポーズ">II</button>
+      <div class="hud-gauges">
+        <div class="gauge shield"><span class="g-label">シールド</span><div class="g-bar"><div id="g-shield"></div></div></div>
+        <div class="gauge hull"><span class="g-label">そうこう</span><div class="g-bar"><div id="g-hull"></div></div></div>
+        <div class="gauge boost"><span class="g-label">ブースト</span><div class="g-bar"><div id="g-boost"></div></div></div>
+      </div>
+      <div class="hud-weapons">
+        <div class="weapon primary"><div class="w-name" id="w-primary"></div><div class="w-state" id="w-primary-state"></div></div>
+        <div class="weapon secondary"><div class="w-name" id="w-secondary"></div><div class="w-state" id="w-secondary-state"></div></div>
+      </div>
+      <canvas id="radar" width="180" height="180" aria-hidden="true"></canvas>
+      <div class="message" id="hud-message" aria-live="polite"></div>
+      <div class="sub-message" id="hud-sub" aria-live="polite"></div>
+      <div class="controls-hint" id="controls-hint"></div>
+      <div class="touch-controls" id="touch-controls">
+        <button type="button" class="t-btn t-fire" id="t-fire">主砲</button>
+        <button type="button" class="t-btn t-special" id="t-special">とくしゅ</button>
+        <button type="button" class="t-btn t-boost" id="t-boost">ブースト</button>
+        <button type="button" class="t-btn t-dodge" id="t-dodge">かいひ</button>
+      </div>
+    </section>
+
+    <!-- ポーズ -->
+    <section id="pause" class="screen modal" hidden>
+      <div class="card">
+        <h2>ポーズ</h2>
+        <button type="button" id="btn-resume" class="big-btn">▶ つづける</button>
+        <button type="button" id="btn-retry" class="mid-btn">↺ さいしょから</button>
+        <button type="button" id="btn-to-hangar" class="mid-btn">ハンガーへ もどる</button>
+        <div class="settings" id="settings"></div>
+        <div class="help" id="help"></div>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="result" class="screen modal" hidden>
+      <div class="card result-card">
+        <h2 id="result-title"></h2>
+        <div class="rank" id="result-rank"></div>
+        <dl class="result-stats" id="result-stats"></dl>
+        <div class="new-record" id="result-record" hidden>NEW RECORD!</div>
+        <div class="result-buttons">
+          <button type="button" id="btn-again" class="big-btn">↺ もういちど</button>
+          <button type="button" id="btn-result-hangar" class="mid-btn">ハンガーへ</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="loading" class="loading">LOADING…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
