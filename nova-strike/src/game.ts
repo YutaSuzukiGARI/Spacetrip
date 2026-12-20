@@ -108,7 +108,7 @@ export class Game {
     this.sfx.volume = s.volume;
     this.sfx.applyVolumes();
     this.input.invertY = s.invertY;
-    if (this.world) this.world.flight.levelAssist = s.levelAssist;
+    if (this.world) this.world.flight.levelAssist = s.easySteer;
     const q = this.resolveQuality();
     if (q !== this.quality) {
       this.quality = q;
@@ -302,7 +302,7 @@ export class Game {
       mission: MISSION_1,
       difficulty: s.difficulty,
       seed: this.seed,
-      levelAssist: s.levelAssist,
+      levelAssist: s.easySteer,
       extraAimAssist: this.touch ? 3 : 0,
     });
     this.world = world;

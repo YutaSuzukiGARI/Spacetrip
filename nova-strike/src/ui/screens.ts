@@ -20,13 +20,13 @@ export function showScreen(id: ScreenId): void {
   document.body.dataset.screen = id === 'pause' || id === 'result' ? 'mission' : id;
 }
 
-type SettingKey = 'sound' | 'music' | 'invertY' | 'levelAssist' | 'quality';
+type SettingKey = 'sound' | 'music' | 'invertY' | 'easySteer' | 'quality';
 
 const SETTING_LABEL: Record<SettingKey, (s: Settings) => string> = {
   sound: (s) => `{効果音|こうかおん}：${s.sound ? 'ON' : 'OFF'}`,
   music: (s) => `BGM：${s.music ? 'ON' : 'OFF'}`,
   invertY: (s) => `{上下|じょうげ}{反転|はんてん}：${s.invertY ? 'ON' : 'OFF'}`,
-  levelAssist: (s) => `そうじゅう：${s.levelAssist ? 'かんたん' : 'フリー'}`,
+  easySteer: (s) => `そうじゅう：${s.easySteer ? 'かんたん' : 'しゅどう'}`,
   quality: (s) => `{画質|がしつ}：${s.quality === 'auto' ? 'じどう' : s.quality === 'high' ? 'たかい' : 'かるい'}`,
 };
 

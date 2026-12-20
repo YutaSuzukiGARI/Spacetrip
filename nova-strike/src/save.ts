@@ -10,7 +10,8 @@ export interface Settings {
   volume: number;
   quality: 'auto' | 'low' | 'high';
   invertY: boolean;
-  levelAssist: boolean;
+  /** かんたん操縦（水平固定）。標準はオフ＝手動操縦 */
+  easySteer: boolean;
 }
 
 export interface SaveData {
@@ -32,7 +33,7 @@ export const defaultSettings = (): Settings => ({
   volume: 0.8,
   quality: 'auto',
   invertY: false,
-  levelAssist: true,
+  easySteer: false,
 });
 
 export function defaultSave(): SaveData {
@@ -82,7 +83,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     volume: typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1 ? s.volume : 0.8,
     quality: s.quality === 'low' || s.quality === 'high' ? s.quality : 'auto',
     invertY: s.invertY === true,
-    levelAssist: s.levelAssist !== false,
+    easySteer: s.easySteer === true,
   };
   if (r.best && typeof r.best === 'object') {
     for (const [k, v] of Object.entries(r.best)) {
