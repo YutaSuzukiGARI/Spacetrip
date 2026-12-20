@@ -1,6 +1,6 @@
-import { Vector3 } from 'three';
+import { Euler, Vector3 } from 'three';
 import type { ShipStats } from '../data/types';
-import { clamp, damp, dampFactor, forwardOf, integrateLocalRotation, rightOf, UP } from '../core/mathx';
+import { clamp, damp, dampFactor, forwardOf, integrateLocalRotation, rightOf } from '../core/mathx';
 import type { Ship } from './entities';
 
 /** 1 ステップぶんのプレイヤーの操作（入力デバイスやボットから作る） */
@@ -43,6 +43,9 @@ const _fwd = new Vector3();
 const _right = new Vector3();
 const _desired = new Vector3();
 const _omega = new Vector3();
+const _euler = new Euler(0, 0, 0, 'YXZ');
+/** かんたん操縦で上下にむける限界（真上・真下で回らないように） */
+const PITCH_LIMIT = 1.4;
 
 /** プレイヤー戦艦の飛行モデル（アーケード寄り。少しだけ横すべりする） */
 export class PlayerFlight {
@@ -54,7 +57,10 @@ export class PlayerFlight {
   dodgeDir = 0;
   private dodgeVel = new Vector3();
   private baseVel = new Vector3();
-  /** 姿勢アシスト（ロール入力がないとき水平に戻す） */
+  /**
+   * かんたん操縦（標準）：左右＝水平に旋回、上下＝機首の上げ下げ。機体は勝手に傾かず、水平線は常に水平。
+   * OFF にすると、ロールも自由なフリー飛行（玄人向け）。
+   */
   levelAssist = true;
 
   constructor(private stats: ShipStats) {
@@ -97,18 +103,34 @@ export class PlayerFlight {
 
     // 旋回：ブレーキ中は小回り、ブースト中は大回り
     const turn = st.turn * (input.brake ? 1.4 : 1) * (boosting ? 0.8 : 1);
-    _omega.set(-input.steerY * turn, -input.steerX * turn * 0.92, input.roll * 2.8);
-    if (this.levelAssist && Math.abs(input.roll) < 0.1) {
+    if (this.levelAssist) {
+      // かんたん操縦：ヨー（世界の上下軸まわり）とピッチだけ。ロールはしない
+      // ロールで向きを合わせられないぶん、少しだけ速く曲がれる
+      _omega.set(-input.steerY * turn * 1.0, -input.steerX * turn * 1.15, 0);
+      const resp = 12;
+      ship.angVel.x = damp(ship.angVel.x, _omega.x, resp, dt);
+      ship.angVel.y = damp(ship.angVel.y, _omega.y, resp, dt);
+      ship.angVel.z = 0;
+      // 指をはなしたら、回転のなごりもすぐ止める（ぬるぬる流れない）
+      if (_omega.x === 0 && Math.abs(ship.angVel.x) < 0.05) ship.angVel.x = 0;
+      if (_omega.y === 0 && Math.abs(ship.angVel.y) < 0.05) ship.angVel.y = 0;
       forwardOf(ship.quat, _fwd);
-      rightOf(ship.quat, _right);
-      const horizon = 1 - Math.abs(_fwd.dot(UP));
-      _omega.z += clamp(_right.dot(UP), -1, 1) * 1.8 * horizon;
+      let pitch = -Math.asin(clamp(_fwd.y, -1, 1));
+      // 機首が上や下を向いていても、画面の上で左右に同じ速さで曲がれるように
+      const yawGain = Math.min(2.5, 1 / Math.max(0.2, Math.cos(pitch)));
+      const yaw = Math.atan2(_fwd.x, _fwd.z) + ship.angVel.y * yawGain * dt;
+      pitch += ship.angVel.x * dt;
+      pitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT);
+      if (Math.abs(pitch) >= PITCH_LIMIT && Math.sign(ship.angVel.x) === Math.sign(pitch)) ship.angVel.x = 0;
+      ship.quat.setFromEuler(_euler.set(pitch, yaw, 0, 'YXZ'));
+    } else {
+      _omega.set(-input.steerY * turn, -input.steerX * turn * 0.92, input.roll * 2.8);
+      const resp = 9;
+      ship.angVel.x = damp(ship.angVel.x, _omega.x, resp, dt);
+      ship.angVel.y = damp(ship.angVel.y, _omega.y, resp, dt);
+      ship.angVel.z = damp(ship.angVel.z, _omega.z, resp * 0.8, dt);
+      integrateLocalRotation(ship.quat, ship.angVel, dt);
     }
-    const resp = 9;
-    ship.angVel.x = damp(ship.angVel.x, _omega.x, resp, dt);
-    ship.angVel.y = damp(ship.angVel.y, _omega.y, resp, dt);
-    ship.angVel.z = damp(ship.angVel.z, _omega.z, resp * 0.8, dt);
-    integrateLocalRotation(ship.quat, ship.angVel, dt);
 
     // 速さ
     const target = boosting ? st.boost : input.brake ? st.cruise * 0.45 : st.cruise;

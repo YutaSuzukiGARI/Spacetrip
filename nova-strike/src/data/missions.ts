@@ -88,7 +88,7 @@ export const MISSION_1: MissionDef = {
   name: '{作戦|さくせん}1 ヴォイド{艦隊|かんたい}を{迎|むか}え{撃|う}て',
   briefing: '{木星|もくせい}の{近|ちか}くに ヴォイド{軍団|ぐんだん}の{艦隊|かんたい}があらわれた！ {戦闘機|せんとうき}をけちらし、{巨大戦艦|きょだいせんかん}を{撃破|げきは}せよ！',
   stage: STAGE_JUPITER,
-  arenaRadius: 4200,
+  arenaRadius: 5200,
   rankScores: { S: 100000, A: 75000, B: 50000 },
   waves: [
     {

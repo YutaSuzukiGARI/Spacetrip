@@ -210,9 +210,9 @@ export class InputManager {
       const r = this.stickRadius;
       const x = (this.touchStick.x - this.touchStick.ox) / r;
       const y = -(this.touchStick.y - this.touchStick.oy) / r;
-      // 小さな遊び＋ゆるいカーブ（少しだけ倒すと細かくねらえる）
+      // 小さな遊びだけ。倒したぶんだけ素直に曲がる
       const len = Math.min(1, Math.hypot(x, y));
-      const k = len < 0.1 ? 0 : Math.pow((len - 0.1) / 0.9, 1.35) / Math.max(len, 1e-6);
+      const k = len < 0.06 ? 0 : Math.pow((len - 0.06) / 0.94, 1.1) / Math.max(len, 1e-6);
       sx = Math.max(-1, Math.min(1, x * k));
       sy = Math.max(-1, Math.min(1, y * k));
     }

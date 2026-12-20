@@ -180,11 +180,9 @@ export class Overlay {
     ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // 未使用中は、つまみがゆっくり円をえがいて「ここをなぞる」と伝える
-    const ga = this.time * 2.2;
-    const gk = Math.max(0, Math.sin(this.time * 1.1)) * r * 0.45;
-    const kx = active ? st.x : ox + Math.cos(ga) * gk;
-    const ky = active ? st.y : oy + Math.sin(ga) * gk;
+    // つまみは指の位置だけに動く（勝手には動かさない）
+    const kx = active ? st.x : ox;
+    const ky = active ? st.y : oy;
     ctx.fillStyle = active ? 'rgba(56, 232, 255, 0.75)' : 'rgba(160, 240, 255, 0.4)';
     ctx.shadowColor = '#38e8ff';
     ctx.shadowBlur = active ? 14 : 0;

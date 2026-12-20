@@ -297,7 +297,9 @@ export class World {
       this.emit({ type: 'outOfBounds', active: out });
     }
     if (!out) return input;
-    const w = clamp(over / 400, 0.3, 1);
+    // 操作をうばわない：さわっていないときだけしっかり戻す。操作中は弱く押し戻すだけ
+    const touching = Math.hypot(input.steerX, input.steerY) > 0.2;
+    const w = clamp(over / 900, 0.1, 1) * (touching ? 0.35 : 1);
     _a.normalize().applyQuaternion(p.invQuat);
     // ローカル：右は -X、上は +Y
     const sx = clamp(-_a.x * 3 + (_a.z < 0 ? 1 : 0), -1, 1);
@@ -573,6 +575,8 @@ export class World {
   damagePlayer(amount: number, type: DamageType, from: Vector3): void {
     const p = this.player;
     if (!p.alive || p.invuln > 0 || p.invulnerable) return;
+    // ボスをたおしたあとの大爆発の最中や作戦終了後は、もうやられない
+    if (this.director.finished || (this.boss && this.boss.dyingTime >= 0)) return;
     const r = applyDamage(p, amount, type);
     p.lastHitTime = this.time;
     this.scoring.damageTaken += amount;

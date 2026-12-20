@@ -5,6 +5,7 @@ const _offset = new Vector3();
 const _target = new Vector3();
 const _fwd = new Vector3();
 const _up = new Vector3();
+const _sfwd = new Vector3();
 const _shake = new Vector3();
 
 /** なめらかな値ノイズ（揺れ用） */
@@ -28,6 +29,8 @@ export class ChaseCamera {
   trauma = 0;
   private readonly pos = new Vector3();
   private readonly up = new Vector3(0, 1, 0);
+  /** カメラの向き。機体の向きを少し遅れて追う＝曲がると機体と照準がその方向へずれて「自分で動かしている」と感じられる */
+  private readonly q = new Quaternion();
   private fov = 72;
   private time = 0;
   private initialized = false;
@@ -43,14 +46,18 @@ export class ChaseCamera {
 
   reset(): void {
     this.initialized = false;
+    this.q.identity();
     this.trauma = 0;
   }
 
   /** shipLen：機体の長さ（大きい艦ほど遠くから） */
   update(dt: number, shipPos: Vector3, shipQuat: Quaternion, shipLen: number, boost: number, speedRatio: number, vel: Vector3): void {
     this.time += dt;
-    _fwd.set(0, 0, 1).applyQuaternion(shipQuat);
-    _up.set(0, 1, 0).applyQuaternion(shipQuat);
+    if (!this.initialized) this.q.copy(shipQuat);
+    this.q.slerp(shipQuat, dampFactor(4.5, dt));
+    _fwd.set(0, 0, 1).applyQuaternion(this.q);
+    _up.set(0, 1, 0).applyQuaternion(this.q);
+    _sfwd.set(0, 0, 1).applyQuaternion(shipQuat);
     const back = shipLen * 1.05 + 9 + boost * 6;
     const height = shipLen * 0.24 + 3;
     _offset.copy(_fwd).multiplyScalar(-back).addScaledVector(_up, height);
@@ -68,7 +75,11 @@ export class ChaseCamera {
     const cam = this.camera;
     cam.position.copy(this.pos);
     cam.up.copy(this.up);
-    _target.copy(shipPos).addScaledVector(_fwd, shipLen * 2.2 + 30).addScaledVector(_up, height * 0.45);
+    // 注視点は「遅れた向き」の先。曲がっている方向とは逆へ少しずらし、機体を画面の曲がる側へ寄せる
+    const far = shipLen * 2.2 + 30;
+    _target.copy(shipPos).addScaledVector(_fwd, far).addScaledVector(_up, height * 0.45);
+    _sfwd.sub(_fwd);
+    _target.addScaledVector(_sfwd, -far * 0.45);
     cam.lookAt(_target);
 
     // 揺れ
