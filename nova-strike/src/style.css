@@ -194,28 +194,37 @@ body[data-screen='mission'] #scene {
   }
 }
 
-/* ───── ハンガー ───── */
+/* ───── ハンガー（スマホ前提） ─────
+ * よこむき：左に戦艦（性能バーを重ねる）、右にタブ式のカスタムパネル。下に むずかしさ と 出撃ボタン。
+ * たてむき：上に戦艦、下にパネル。どちらも親指で届く下側に大事なボタンを置く。
+ */
 #hangar {
   display: flex;
   flex-direction: column;
-  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
-    max(14px, env(safe-area-inset-left));
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
   pointer-events: none;
 }
 .hangar-head {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   pointer-events: auto;
+  min-height: 40px;
+}
+.ghost-btn {
+  min-width: 40px;
+  min-height: 40px;
 }
 .hangar-head h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   letter-spacing: 0.1em;
+  white-space: nowrap;
   text-shadow: 0 0 10px rgba(56, 232, 255, 0.6);
 }
 .hangar-head h1 small {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--muted);
   margin-left: 8px;
   letter-spacing: 0.05em;
@@ -229,8 +238,13 @@ body[data-screen='mission'] #scene {
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 0.85rem;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  min-height: 40px;
+}
+.slot-tabs button small {
+  color: var(--muted);
 }
 .slot-tabs button[aria-selected='true'] {
   border-color: var(--cyan);
@@ -239,143 +253,125 @@ body[data-screen='mission'] #scene {
 .hangar-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 230px 1fr 360px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 40vw, 440px);
+  gap: 10px;
   min-height: 0;
-  margin: 10px 0;
+  margin: 8px 0;
 }
-.frame-list,
 .custom-panel {
   pointer-events: auto;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 10px;
-  /* 選択肢だけをスクロールさせ、性能バーはいつも見えるようにする */
+  padding: 8px;
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
   backdrop-filter: blur(6px);
 }
-.frame-card {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  transition: background 0.15s, border-color 0.15s;
-}
-.frame-card:hover {
-  background: rgba(56, 232, 255, 0.08);
-}
-.frame-card[aria-pressed='true'] {
-  border-color: var(--accent, var(--cyan));
-  background: rgba(56, 232, 255, 0.12);
-  box-shadow: 0 0 14px rgba(56, 232, 255, 0.3);
-}
-.frame-card .fc-name {
-  font-weight: 800;
-  font-size: 1.05rem;
-}
-.frame-card .fc-code {
-  font-family: var(--num);
-  font-size: 0.7rem;
-  color: var(--muted);
-  letter-spacing: 0.15em;
-}
-.frame-card .fc-type {
-  font-size: 0.8rem;
-  color: var(--accent, var(--cyan));
-  margin-top: 2px;
-}
 .hangar-stage {
   position: relative;
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
+  min-height: 0;
 }
 .ship-name {
   position: absolute;
-  top: 6px;
+  top: 2px;
   left: 0;
   right: 0;
   text-align: center;
   font-family: var(--num);
   font-weight: 900;
   font-style: italic;
-  font-size: clamp(1.6rem, 3.4vw, 2.8rem);
+  font-size: clamp(1.3rem, 3.2vw, 2.6rem);
   letter-spacing: 0.08em;
+  line-height: 1.1;
   text-shadow: 0 0 18px var(--glow, var(--cyan));
   pointer-events: none;
 }
 .ship-type {
   position: absolute;
-  top: calc(6px + clamp(1.6rem, 3.4vw, 2.8rem) + 8px);
+  top: calc(2px + clamp(1.3rem, 3.2vw, 2.6rem) * 1.1 + 4px);
   left: 0;
   right: 0;
   text-align: center;
   color: var(--glow, var(--cyan));
   font-weight: 700;
+  font-size: clamp(0.75rem, 1.6vw, 1rem);
   pointer-events: none;
 }
 .drag-hint {
   position: absolute;
   bottom: 0;
-  left: 0;
-  right: 0;
-  text-align: center;
+  right: 4px;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   pointer-events: none;
 }
+/* カスタムする場所のタブ：横にスクロールするチップ */
 .slot-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
   gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  touch-action: pan-x;
+  flex: none;
+}
+.slot-list::-webkit-scrollbar {
+  display: none;
 }
 .slot-btn {
+  flex: none;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
-  border-radius: 8px;
-  padding: 6px 6px;
+  border-radius: 10px;
+  padding: 4px 10px;
   text-align: left;
-  min-width: 0;
+  min-height: 44px;
+  max-width: 150px;
 }
 .slot-btn .s-label {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   color: var(--muted);
 }
 .slot-btn .s-value {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.slot-btn[aria-pressed='true'] {
+.slot-btn[aria-selected='true'] {
   border-color: var(--cyan);
-  background: rgba(56, 232, 255, 0.14);
+  background: rgba(56, 232, 255, 0.16);
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.35);
 }
 .option-list {
-  margin: 10px 0;
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   flex: 1 1 auto;
-  min-height: 60px;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding-right: 2px;
 }
 .opt {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.03);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 8px 10px;
   text-align: left;
+  min-height: 48px;
+  flex: none;
 }
 .opt[aria-pressed='true'] {
   border-color: var(--orange);
@@ -385,23 +381,42 @@ body[data-screen='mission'] #scene {
   font-weight: 800;
 }
 .opt .o-name .aff {
-  font-size: 0.72rem;
+  display: inline-block;
+  font-size: 0.7rem;
   color: #111;
   background: var(--orange);
   border-radius: 4px;
-  padding: 1px 5px;
+  padding: 0 5px;
   margin-left: 6px;
+  white-space: nowrap;
 }
 .opt .o-desc {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--muted);
   margin-top: 2px;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 .opt .o-delta {
   font-size: 0.72rem;
   margin-top: 3px;
   font-family: var(--num);
+}
+.frame-card[aria-pressed='true'] {
+  border-color: var(--accent, var(--cyan));
+  background: rgba(56, 232, 255, 0.12);
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.3);
+}
+.frame-card .fc-code {
+  font-family: var(--num);
+  font-size: 0.68rem;
+  color: var(--muted);
+  letter-spacing: 0.15em;
+  font-weight: 400;
+}
+.frame-card .fc-type {
+  font-size: 0.8rem;
+  color: var(--accent, var(--cyan));
+  font-weight: 700;
 }
 .up {
   color: var(--green);
@@ -412,12 +427,12 @@ body[data-screen='mission'] #scene {
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 4px 0 8px;
 }
 .swatch {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.2);
   padding: 0;
@@ -435,7 +450,8 @@ body[data-screen='mission'] #scene {
 .preset {
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 6px 8px;
+  min-height: 36px;
   background: rgba(255, 255, 255, 0.04);
   font-size: 0.78rem;
   display: flex;
@@ -452,23 +468,30 @@ body[data-screen='mission'] #scene {
   font-size: 0.78rem;
   color: var(--muted);
 }
+/* 性能バー：戦艦の表示の左下に重ねる */
 .stats {
-  flex: none;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(260px, 46%);
+  padding: 6px 8px;
+  background: rgba(4, 8, 20, 0.55);
+  border: 1px solid rgba(120, 200, 255, 0.18);
+  border-radius: 10px;
+  pointer-events: none;
 }
 .stat {
   display: grid;
-  grid-template-columns: 70px 1fr 44px;
+  grid-template-columns: 4.4em 1fr 3em;
   align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
-  margin: 3px 0;
+  gap: 6px;
+  font-size: 0.72rem;
+  line-height: 1.5;
 }
 .stat .bar {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
   position: relative;
 }
@@ -476,15 +499,15 @@ body[data-screen='mission'] #scene {
   position: absolute;
   inset: 0 auto 0 0;
   background: linear-gradient(90deg, var(--cyan), #9ff4ff);
-  border-radius: 4px;
+  border-radius: 3px;
   transition: width 0.3s;
   box-shadow: 0 0 8px var(--cyan);
 }
 .stat .bar b {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(255, 255, 255, 0.35);
-  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.4);
+  border-radius: 3px;
   transition: width 0.3s;
 }
 .stat .num {
@@ -494,7 +517,7 @@ body[data-screen='mission'] #scene {
 .hangar-foot {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   pointer-events: auto;
 }
 .difficulty {
@@ -505,7 +528,8 @@ body[data-screen='mission'] #scene {
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 10px;
-  padding: 8px 14px;
+  padding: 6px 12px;
+  min-height: 44px;
   font-weight: 700;
 }
 .difficulty button[aria-checked='true'] {
@@ -514,8 +538,109 @@ body[data-screen='mission'] #scene {
 }
 .best {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   margin-left: auto;
+  text-align: right;
+}
+.launch {
+  min-height: 52px;
+}
+
+/* スマホよこむき（高さが低い）：ヘッダーと文字を詰める */
+@media (max-height: 500px) {
+  .hangar-head h1 small,
+  .drag-hint {
+    display: none;
+  }
+  .hangar-head h1 {
+    font-size: 1.05rem;
+  }
+  .slot-tabs button {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+  }
+  .hangar-body {
+    margin: 6px 0;
+  }
+  .opt .o-desc {
+    font-size: 0.7rem;
+    line-height: 1.45;
+  }
+  .stats {
+    width: max(190px, 46%);
+    padding: 4px 6px;
+  }
+  .stat {
+    font-size: 0.62rem;
+    line-height: 1.35;
+    grid-template-columns: 4.6em 1fr 2.8em;
+  }
+  .launch {
+    font-size: 1.15rem;
+    padding: 8px 22px;
+    min-height: 48px;
+  }
+}
+
+/* たてむき：上に戦艦、下にパネル */
+@media (orientation: portrait) {
+  .hangar-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(180px, 38%) minmax(0, 1fr);
+  }
+  .hangar-head h1 small {
+    display: none;
+  }
+  .hangar-foot {
+    flex-wrap: wrap;
+  }
+  .hangar-foot .best {
+    order: -1;
+    width: 100%;
+    margin: 0;
+    text-align: left;
+  }
+  .launch {
+    margin-left: auto;
+    flex: 1;
+  }
+  /* たてむき：性能バーは戦艦の下に 2 列で */
+  .stats {
+    left: 0;
+    right: 0;
+    width: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    padding: 4px 8px;
+  }
+  .stat {
+    font-size: 0.64rem;
+    line-height: 1.4;
+    grid-template-columns: 4.4em 1fr 2.8em;
+  }
+  .drag-hint {
+    display: none;
+  }
+  .st-label {
+    display: none;
+  }
+  .slot-tabs {
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  .slot-tabs button {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 30vw;
+  }
+  .slot-tabs button small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* ───── HUD ───── */
@@ -567,11 +692,35 @@ body[data-screen='mission'] #scene {
 .wave {
   font-family: var(--num);
   font-weight: 700;
-  letter-spacing: 0.25em;
+  font-size: 0.72rem;
+  letter-spacing: 0.3em;
   color: var(--muted);
+  opacity: 0.55;
+}
+/* ウェーブが変わった瞬間だけ、ふわっと明るく */
+.wave.flash {
+  animation: waveFlash 1.6s ease-out;
+}
+@keyframes waveFlash {
+  0% {
+    opacity: 0;
+    letter-spacing: 1.2em;
+    color: #fff;
+    text-shadow: 0 0 14px var(--cyan);
+  }
+  25% {
+    opacity: 1;
+    letter-spacing: 0.3em;
+    color: #fff;
+    text-shadow: 0 0 14px var(--cyan);
+  }
+  100% {
+    opacity: 0.55;
+  }
 }
 .boss-name {
   font-weight: 800;
+  font-size: 0.8rem;
   letter-spacing: 0.1em;
   color: #ffb0b8;
   text-shadow: 0 0 10px rgba(255, 60, 80, 0.8);
@@ -604,11 +753,90 @@ body[data-screen='mission'] #scene {
   width: 2px;
   background: rgba(255, 255, 255, 0.7);
 }
-.boss-hint {
-  font-weight: 800;
-  font-size: 1rem;
-  color: #fff;
-  text-shadow: 0 0 8px rgba(56, 232, 255, 0.9);
+/* 第3形態：ゲージが赤く脈打つ（動力炉が出た合図） */
+#hud.core .boss-fill {
+  animation: corePulse 0.6s ease-in-out infinite alternate;
+}
+#hud.core .boss-mark {
+  display: none;
+}
+@keyframes corePulse {
+  from {
+    box-shadow: 0 0 6px #ff2a4a;
+    filter: brightness(1);
+  }
+  to {
+    box-shadow: 0 0 22px #ff2a4a, 0 0 40px #ff6a3a;
+    filter: brightness(1.6);
+  }
+}
+/* ボスのアイコン：シールド発生装置（青）・主砲（赤）・動力炉（黄） */
+.boss-pips {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  height: 12px;
+}
+.boss-pips i {
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border: 1.5px solid currentColor;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  transition: opacity 0.3s, transform 0.3s;
+}
+.boss-pips .gen {
+  color: #5ad8ff;
+}
+.boss-pips .gen.off {
+  background: transparent;
+  box-shadow: none;
+  opacity: 0.35;
+  transform: rotate(45deg) scale(0.7);
+}
+.boss-pips .can {
+  color: #ff5a4a;
+  border-radius: 50%;
+  transform: none;
+}
+.boss-pips .core {
+  color: #fff36a;
+  animation: corePulse 0.6s ease-in-out infinite alternate;
+}
+/* ボス接近：画面の上下に危険の帯（文字なし） */
+.hazard {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.hazard i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  background: repeating-linear-gradient(-45deg, rgba(255, 40, 40, 0.85) 0 14px, rgba(0, 0, 0, 0.55) 14px 28px);
+  background-size: 40px 14px;
+  box-shadow: 0 0 18px rgba(255, 30, 30, 0.8);
+  animation: hazardSlide 0.6s linear infinite;
+}
+.hazard i:first-child {
+  top: 0;
+}
+.hazard i:last-child {
+  bottom: 0;
+  animation-direction: reverse;
+}
+#hud.alarm .hazard {
+  opacity: 1;
+  animation: blink 0.5s steps(2) infinite;
+}
+@keyframes hazardSlide {
+  to {
+    background-position: 40px 0;
+  }
 }
 .pause-btn {
   position: absolute;
@@ -716,12 +944,30 @@ body[data-screen='mission'] #scene {
   box-shadow: 0 0 8px var(--cyan);
 }
 .w-state .meter.hot i {
+  background: #ffa23a;
+  box-shadow: 0 0 8px #ffa23a;
+}
+/* オーバーヒート：赤く点滅 */
+.w-state .meter.over i {
   background: #ff3b2a;
   box-shadow: 0 0 8px #ff3b2a;
+  animation: blink 0.25s steps(2) infinite;
+}
+.w-state .meter.ready i {
+  background: #ffd84a;
+  box-shadow: 0 0 8px #ffd84a;
 }
 .w-state .meter.full i {
   background: #fff;
   box-shadow: 0 0 10px #fff;
+}
+/* 撃てるようになる量の目盛り */
+.w-state .meter b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.6);
 }
 .pips {
   letter-spacing: 0.15em;
@@ -732,51 +978,6 @@ body[data-screen='mission'] #scene {
   bottom: max(16px, env(safe-area-inset-bottom));
   width: 150px;
   height: 150px;
-}
-.message {
-  position: absolute;
-  top: 26%;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-weight: 900;
-  font-size: clamp(1.8rem, 5vw, 3.4rem);
-  letter-spacing: 0.12em;
-  text-shadow: 0 0 20px rgba(56, 232, 255, 0.9);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.message.show {
-  opacity: 1;
-  animation: zoomIn 0.35s ease-out;
-}
-.message.warning {
-  color: #ff5a6a;
-  text-shadow: 0 0 24px rgba(255, 40, 60, 1);
-  animation: zoomIn 0.35s ease-out, blink 0.5s infinite;
-}
-.message.clear {
-  color: #ffe08a;
-  text-shadow: 0 0 24px rgba(255, 170, 60, 1);
-}
-.sub-message {
-  position: absolute;
-  top: calc(26% + clamp(2.4rem, 6.5vw, 4.4rem));
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-weight: 800;
-  font-size: clamp(1rem, 2.4vw, 1.4rem);
-  text-shadow: 0 0 10px rgba(0, 0, 0, 0.9), 0 0 14px rgba(56, 232, 255, 0.6);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.sub-message.show {
-  opacity: 1;
-}
-.sub-message.alert {
-  color: #ffd0d4;
-  text-shadow: 0 0 14px rgba(255, 40, 60, 1);
 }
 @keyframes zoomIn {
   0% {
@@ -794,8 +995,9 @@ body[data-screen='mission'] #scene {
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
   color: #cfe0ff;
+  opacity: 0.55;
   text-shadow: 0 0 6px #000;
   transition: opacity 0.6s;
 }
@@ -810,6 +1012,13 @@ body[data-screen='mission'] #scene {
 .touch-controls {
   display: none;
 }
+
+/* ───── スマホ（タッチ）の戦闘画面 ─────
+ * 左の親指：画面の左半分のどこでも仮想スティック（overlay に描く）
+ * 右の親指：主砲（大）を中心に、ブースト・とくしゅ・かいひ を扇形に
+ * 情報：スコアとゲージは左上、レーダーは右上（ポーズの下）。画面の中央は空けておく
+ * 武器の状態はボタンのリングで見せる（熱・チャージ・ロック数・残り回数）
+ */
 body.touch .touch-controls {
   display: block;
 }
@@ -818,63 +1027,174 @@ body.touch .touch-controls {
   pointer-events: auto !important;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.35);
-  background: rgba(10, 20, 40, 0.45);
+  background: rgba(10, 20, 40, 0.5);
   font-weight: 900;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
   touch-action: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  --btn: 64px;
+  width: var(--btn);
+  height: var(--btn);
 }
 .t-btn.down {
   background: rgba(56, 232, 255, 0.45);
   transform: scale(0.94);
 }
-.t-fire {
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(150px, calc(env(safe-area-inset-bottom) + 130px));
-  width: 96px;
-  height: 96px;
-  border-color: rgba(255, 138, 30, 0.8);
+.t-label {
+  grid-area: 1 / 1;
+  line-height: 1;
+  transform: translateY(-4px);
 }
-.t-special {
-  right: max(128px, calc(env(safe-area-inset-right) + 108px));
-  bottom: max(200px, calc(env(safe-area-inset-bottom) + 180px));
-  width: 66px;
-  height: 66px;
+.t-sub {
+  grid-area: 1 / 1;
+  transform: translateY(14px);
+  font-size: 0.62rem;
+  font-family: var(--num);
+  letter-spacing: 0.05em;
+  opacity: 0.9;
+}
+.t-ring {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.t-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 6;
+}
+.t-ring .t-ring-fill {
+  stroke: var(--ring, var(--cyan));
+  stroke-dasharray: 289;
+  stroke-dashoffset: calc(289 * (1 - var(--p, 0)));
+  transition: stroke 0.2s;
+  filter: drop-shadow(0 0 4px var(--ring, var(--cyan)));
+}
+.t-fire {
+  --btn: 92px;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  border-color: rgba(255, 138, 30, 0.85);
+  font-size: 1.05rem;
 }
 .t-boost {
-  right: max(128px, calc(env(safe-area-inset-right) + 108px));
-  bottom: max(118px, calc(env(safe-area-inset-bottom) + 98px));
-  width: 66px;
-  height: 66px;
+  --btn: 66px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 104px);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  font-size: 0.78rem;
+  border-color: rgba(255, 210, 80, 0.6);
+}
+.t-special {
+  --btn: 66px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 94px);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px);
+  font-size: 0.78rem;
+  border-color: rgba(120, 220, 255, 0.6);
 }
 .t-dodge {
-  right: max(40px, calc(env(safe-area-inset-right) + 20px));
-  bottom: max(256px, calc(env(safe-area-inset-bottom) + 236px));
-  width: 60px;
-  height: 60px;
-}
-body.touch #radar {
-  right: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  top: max(64px, env(safe-area-inset-top));
-  bottom: auto;
-  width: 96px;
-  height: 96px;
+  --btn: 60px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 16px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 108px);
+  font-size: 0.78rem;
+  border-color: rgba(180, 140, 255, 0.6);
 }
 body.touch .hud-weapons {
-  left: max(16px, env(safe-area-inset-left));
-  transform: none;
-  bottom: auto;
-  top: 96px;
-  flex-direction: column;
-  gap: 4px;
+  display: none;
 }
-body.touch .weapon {
-  min-width: 120px;
-  padding: 3px 8px;
+body.touch .hud-gauges {
+  bottom: auto;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  width: min(210px, 28vw);
+}
+body.touch .gauge {
+  grid-template-columns: 4.2em 1fr;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.68rem;
+}
+body.touch .g-bar {
+  height: 8px;
+}
+body.touch #radar {
+  right: max(12px, env(safe-area-inset-right));
+  top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+  bottom: auto;
+  width: 92px;
+  height: 92px;
+}
+body.touch .controls-hint {
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 30%;
+  right: 30%;
+  font-size: 0.72rem;
 }
 body.touch .hud-top {
-  width: 50vw;
+  width: min(50vw, 420px);
+}
+/* とても低い画面（小さいスマホのよこむき） */
+@media (max-height: 400px) {
+  .t-fire {
+    --btn: 80px;
+  }
+  .t-boost,
+  .t-special {
+    --btn: 58px;
+  }
+  .t-boost {
+    right: calc(max(14px, env(safe-area-inset-right)) + 90px);
+  }
+  .t-special {
+    right: calc(max(14px, env(safe-area-inset-right)) + 80px);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 72px);
+  }
+  .t-dodge {
+    --btn: 54px;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 92px);
+  }
+  body.touch #radar {
+    width: 76px;
+    height: 76px;
+  }
+  body.touch .hud-gauges {
+    top: calc(max(8px, env(safe-area-inset-top)) + 50px);
+  }
+}
+
+/* 戦闘中にスマホを縦にしたとき */
+.rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 8px;
+  background: rgba(3, 2, 10, 0.92);
+  font-size: 1.2rem;
+}
+.rotate-icon {
+  font-size: 4rem;
+  animation: rotateHint 1.6s ease-in-out infinite;
+}
+.rotate small {
+  color: var(--muted);
+}
+@keyframes rotateHint {
+  0%,
+  30% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
 }
 
 /* ───── ポーズ・結果 ───── */
@@ -997,70 +1317,77 @@ body.touch .hud-top {
   margin-top: 8px;
 }
 
+/* スマホよこむき：ポーズ・結果のカードを 2 列にして、スクロールせずに見える高さへ */
+@media (max-height: 500px) {
+  .card {
+    padding: 12px 16px;
+    gap: 6px;
+    max-height: 94vh;
+  }
+  .card h2 {
+    font-size: 1.1rem;
+    margin: 0;
+  }
+  #pause .card {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.3fr);
+    align-items: start;
+    column-gap: 14px;
+    row-gap: 6px;
+    min-width: min(720px, 94vw);
+  }
+  #pause .card h2,
+  #pause .help {
+    grid-column: 1 / -1;
+  }
+  #pause .card > button {
+    grid-column: 1;
+    min-height: 44px;
+  }
+  #pause .settings {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    margin-top: 0;
+  }
+  .result-card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 20px;
+    align-items: center;
+  }
+  .result-card h2 {
+    grid-column: 1 / -1;
+    font-size: 1.4rem;
+  }
+  .result-card .rank {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 4.2rem;
+  }
+  .result-stats {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    font-size: 0.82rem;
+    gap: 1px 16px;
+    margin: 0;
+  }
+  .new-record {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .result-buttons {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: 4px;
+  }
+}
+
 /* ───── 小さい画面 ───── */
 @media (max-width: 900px), (max-height: 560px) {
-  .hangar-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr auto;
-  }
-  .frame-list {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    padding: 6px;
-  }
-  .frame-card {
-    min-width: 150px;
-    margin: 0;
-    padding: 6px 8px;
-  }
-  .frame-card .fc-code {
-    display: none;
-  }
-  .custom-panel {
-    max-height: 38vh;
-    overflow-y: auto;
-  }
-  .custom-panel .option-list {
-    overflow: visible;
-    flex: none;
-  }
-  .hangar-head h1 small {
-    display: none;
-  }
-  .hangar-head h1 {
-    font-size: 1.1rem;
-  }
-  .launch {
-    font-size: 1.15rem;
-    padding: 10px 22px;
-  }
-  .difficulty button {
-    padding: 6px 8px;
-    font-size: 0.8rem;
-  }
-  .best {
-    display: none;
-  }
   .score {
     font-size: 1.4rem;
   }
-  .hud-gauges {
-    width: 46vw;
-  }
-  .weapon {
-    min-width: 120px;
-  }
-}
-@media (max-height: 560px) and (orientation: landscape) {
-  .hangar-body {
-    grid-template-columns: 200px 1fr 300px;
-    grid-template-rows: 1fr;
-  }
-  .frame-list {
-    display: block;
-  }
-  .custom-panel {
-    max-height: none;
+  .best {
+    font-size: 0.72rem;
   }
 }

@@ -3,32 +3,32 @@ import type { GameEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { PHASE3_HULL } from '../sim/boss';
 import { comboMultiplier } from '../sim/scoring';
-import { plain, ruby } from './ruby';
+import { ruby } from './ruby';
 
 const $ = (id: string) => document.getElementById(id)!;
 
-const BOSS_HINT: Record<number, string> = {
-  1: '{青|あお}く{光|ひか}る シールド{発生装置|はっせいそうち}を こわせ！',
-  2: 'シールドが きえた！ {船体|せんたい}と {砲台|ほうだい}を こうげき！',
-  3: '{動力炉|どうりょくろ}が でた！ {赤|あか}く{光|ひか}る ところを ねらえ！',
-};
-
-/** DOM の HUD（スコア・ゲージ・武器・ボスのゲージ・メッセージ） */
+/**
+ * DOM の HUD（スコア・ゲージ・武器・ボスのゲージ）。
+ * 方針：字幕で説明しない。状況は画面のふちの光・音・3D 演出（view.ts）で伝え、
+ * HUD は数字とアイコンだけを小さく出す。
+ */
 export class Hud {
-  private msgTimer = 0;
-  private subTimer = 0;
   private lastCombo = 0;
   private lastScore = -1;
   private shownScore = 0;
-  private hintTimer = 10;
+  private hintTimer = 0;
+  private hazardTimer = 0;
+  private bossKey = '';
   private els = {
+    root: $('hud'),
     score: $('hud-score'),
     combo: $('hud-combo'),
     wave: $('hud-wave'),
     boss: $('hud-boss'),
     bossName: $('boss-name'),
     bossFill: $('boss-fill'),
-    bossHint: $('boss-hint'),
+    bossPips: $('boss-pips'),
+    bossMark: document.querySelector<HTMLElement>('#hud-boss .boss-mark')!,
     shield: $('g-shield'),
     hull: $('g-hull'),
     boost: $('g-boost'),
@@ -38,111 +38,59 @@ export class Hud {
     wpState: $('w-primary-state'),
     ws: $('w-secondary'),
     wsState: $('w-secondary-state'),
-    msg: $('hud-message'),
-    sub: $('hud-sub'),
+    fireRing: $('t-fire-ring'),
+    fireSub: $('t-fire-sub'),
+    specialRing: $('t-special-ring'),
+    specialSub: $('t-special-sub'),
     hint: $('controls-hint'),
   };
 
   private unsub: (() => void) | null = null;
 
+  private touch = false;
+  private ringCache = new Map<HTMLElement, string>();
+
   attach(world: World, touch: boolean): void {
+    this.touch = touch;
     this.unsub?.();
-    this.unsub = world.events.onAny((e) => this.onEvent(e, world));
+    this.unsub = world.events.onAny((e) => this.onEvent(e));
     this.lastScore = -1;
     this.shownScore = 0;
     this.lastCombo = 0;
-
-    this.hintTimer = 12;
+    this.bossKey = '';
+    this.hazardTimer = 0;
+    this.els.root.classList.remove('alarm', 'core');
     this.els.boss.hidden = true;
     this.els.wave.textContent = '';
     this.els.wp.innerHTML = ruby(world.weapons.primary.name);
     this.els.ws.innerHTML = ruby(world.weapons.secondary.name);
-    this.els.hint.style.opacity = '1';
-    this.els.hint.innerHTML = touch
-      ? 'ひだりの {指|ゆび}で そうじゅう ・ みぎの ボタンで こうげき'.replace(/\{([^|]+)\|([^}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>')
-      : controlsHint(world.weapons.primary.kind);
-    this.message('', '');
-    this.sub('', false, 0);
+    // 操作のヒントはパソコンだけ、小さく数秒。スマホはスティックの動きで見せる
+    this.hintTimer = touch ? 0 : 8;
+    this.els.hint.innerHTML = touch ? '' : controlsHint(world.weapons.primary.kind);
+    this.els.hint.style.opacity = touch ? '0' : '';
   }
 
   detach(): void {
     this.unsub?.();
     this.unsub = null;
+    this.els.root.classList.remove('alarm', 'core');
   }
 
-  message(text: string, cls: '' | 'warning' | 'clear', time = 2.2): void {
-    const m = this.els.msg;
-    m.className = 'message';
-    if (!text) return;
-    m.innerHTML = ruby(text);
-    void m.offsetWidth;
-    m.className = `message show ${cls}`;
-    this.msgTimer = time;
-  }
-
-  sub(text: string, alert: boolean, time = 2.5): void {
-    const s = this.els.sub;
-    if (!text) {
-      s.className = 'sub-message';
-      return;
-    }
-    s.innerHTML = ruby(text);
-    s.className = `sub-message show${alert ? ' alert' : ''}`;
-    this.subTimer = time;
-  }
-
-  private onEvent(e: GameEvent, world: World): void {
+  private onEvent(e: GameEvent): void {
     switch (e.type) {
-      case 'wave':
-        this.message(e.label, '', 2.4);
-        this.sub(e.message, false, 3);
-        this.els.wave.textContent = e.label;
+      case 'wave': {
+        // 小さなウェーブ番号を一瞬だけ光らせる
+        const w = this.els.wave;
+        w.textContent = e.label;
+        w.classList.remove('flash');
+        void w.offsetWidth;
+        w.classList.add('flash');
         break;
+      }
       case 'bossWarning':
-        this.message('WARNING', 'warning', 4);
-        this.sub('{巨大|きょだい}な{敵|てき}が ワープしてくる！', true, 4);
-        break;
-      case 'bossPhase':
-
-        if (e.phase === 2) {
-          this.message('SHIELD DOWN!', 'clear', 2.2);
-          this.sub(BOSS_HINT[2], false, 3.5);
-        } else if (e.phase === 3) {
-          this.message('CORE EXPOSED!', 'warning', 2.4);
-          this.sub(BOSS_HINT[3], true, 3.5);
-        }
-        break;
-      case 'bossCannonCharge':
-        this.sub('{主砲|しゅほう} チャージ！ {赤|あか}い{線|せん}から {横|よこ}へ にげろ！', true, 3);
-        break;
-      case 'shieldBlocked':
-        if (world.boss?.phase === 1) this.sub('シールドで ふせがれた！ {青|あお}い{装置|そうち}を ねらえ', true, 2.2);
-        break;
-      case 'overheat':
-        this.sub('オーバーヒート！ すこし まって', true, 1.4);
-        break;
-      case 'outOfBounds':
-        if (e.active) this.sub('{戦域|せんいき}の そとに でそう！ もどるよ', true, 2.5);
-        break;
-      case 'missionComplete':
-        this.message('MISSION COMPLETE', 'clear', 4);
-        break;
-      case 'missionFailed':
-        this.message('MISSION FAILED', 'warning', 4);
-        break;
-      case 'playerDown':
-        this.sub('やられた…！', true, 3);
-        break;
-      case 'kill':
-        if (e.size === 'L') this.message('げきは！', 'clear', 1.6);
-        if (e.size === 'BOSS') this.message('ボス げきは！！', 'clear', 4);
-        break;
-      case 'subsystemDestroyed':
-        if (e.subType === 'generator') this.sub('シールド{発生装置|はっせいそうち}を はかい！', false, 2);
-        if (e.subType === 'cannon') this.sub('{主砲|しゅほう}を はかい！ もう ビームは こない！', false, 2.5);
-        break;
-      case 'pickup':
-        this.sub('しゅうり かんりょう！', false, 1.4);
+        // 文字の「WARNING」ではなく、画面の上下に危険の帯
+        this.hazardTimer = 4.2;
+        this.els.root.classList.add('alarm');
         break;
       default:
         break;
@@ -162,7 +110,8 @@ export class Hud {
     }
     if (sc.combo !== this.lastCombo) {
       const c = this.els.combo;
-      c.textContent = sc.combo >= 2 ? `${sc.combo} COMBO  ×${comboMultiplier(sc.combo).toFixed(1)}` : '';
+      const mul = comboMultiplier(sc.combo);
+      c.textContent = sc.combo >= 2 ? (mul > 1 ? `${sc.combo} COMBO ×${mul.toFixed(1)}` : `${sc.combo} COMBO`) : '';
       c.classList.remove('pop');
       void c.offsetWidth;
       if (sc.combo > this.lastCombo) c.classList.add('pop');
@@ -180,12 +129,13 @@ export class Hud {
     this.els.boostGauge.classList.toggle('locked', world.flight.boostLock);
 
     this.updateWeapons(world);
+    if (this.touch) this.updateTouchButtons(world);
     this.updateBoss(world);
 
-    this.msgTimer -= dt;
-    if (this.msgTimer <= 0 && this.els.msg.classList.contains('show')) this.els.msg.classList.remove('show');
-    this.subTimer -= dt;
-    if (this.subTimer <= 0 && this.els.sub.classList.contains('show')) this.els.sub.classList.remove('show');
+    if (this.hazardTimer > 0) {
+      this.hazardTimer -= dt;
+      if (this.hazardTimer <= 0) this.els.root.classList.remove('alarm');
+    }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;
       if (this.hintTimer <= 0) this.els.hint.style.opacity = '0';
@@ -198,14 +148,14 @@ export class Hud {
     switch (w.primary.kind) {
       case 'repeater': {
         const hot = w.overheated > 0;
-        html = `${hot ? 'OVERHEAT' : 'READY'}<span class="meter${hot || w.heat > 0.75 ? ' hot' : ''}"><i style="width:${w.heat * 100}%"></i></span>`;
+        html = `<span class="meter${hot ? ' over' : w.heat > 0.75 ? ' hot' : ''}"><i style="width:${(hot ? 1 : w.heat) * 100}%"></i></span>`;
         break;
       }
       case 'beam': {
         const r = w.chargeRatio;
         const min = w.primary.minCharge / w.primary.fullCharge;
-        const label = w.beam ? 'FIRE!!' : w.cooldown > 0 ? 'COOLING' : r >= 1 ? 'FULL CHARGE!' : r >= min ? 'はなして うて！' : w.charging ? 'CHARGE…' : 'おして ためる';
-        html = `${label}<span class="meter${r >= 1 ? ' full' : ''}"><i style="width:${r * 100}%"></i></span>`;
+        const cls = w.beam || r >= 1 ? ' full' : r >= min ? ' ready' : '';
+        html = `<span class="meter${cls}"><i style="width:${(w.beam ? 1 : r) * 100}%"></i><b style="left:${min * 100}%"></b></span>`;
         break;
       }
       case 'missile': {
@@ -214,12 +164,57 @@ export class Hud {
         break;
       }
       case 'scatter':
-        html = w.cooldown > 0 ? '…' : 'READY';
+        html = `<span class="meter${w.cooldown > 0 ? '' : ' full'}"><i style="width:${w.cooldown > 0 ? 0 : 100}%"></i></span>`;
         break;
     }
     if (this.els.wpState.innerHTML !== html) this.els.wpState.innerHTML = html;
     const sec = `<span class="pips">${'●'.repeat(w.secCharges)}${'○'.repeat(w.secondary.charges - w.secCharges)}</span><span class="meter"><i style="width:${w.secRechargeRatio * 100}%"></i></span>`;
     if (this.els.wsState.innerHTML !== sec) this.els.wsState.innerHTML = sec;
+  }
+
+  private setRing(el: HTMLElement, p: number, color: string): void {
+    const key = `${p.toFixed(3)}|${color}`;
+    if (this.ringCache.get(el) === key) return;
+    this.ringCache.set(el, key);
+    el.style.setProperty('--p', p.toFixed(3));
+    el.style.setProperty('--ring', color);
+  }
+
+  private setText(el: HTMLElement, text: string): void {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** スマホ：武器の状態はボタンのリング（色と量）で見せる。文字は数だけ */
+  private updateTouchButtons(world: World): void {
+    const w = world.weapons;
+    switch (w.primary.kind) {
+      case 'repeater': {
+        const hot = w.overheated > 0;
+        this.setRing(this.els.fireRing, hot ? 1 : w.heat, hot ? '#ff3a2a' : w.heat > 0.75 ? '#ffa23a' : '#38e8ff');
+        this.setText(this.els.fireSub, '');
+        break;
+      }
+      case 'beam': {
+        const r = w.chargeRatio;
+        const min = w.primary.minCharge / w.primary.fullCharge;
+        this.setRing(this.els.fireRing, w.beam ? 1 : r, w.beam || r >= 1 ? '#ffffff' : r >= min ? '#ffd84a' : '#38e8ff');
+        this.setText(this.els.fireSub, '');
+        break;
+      }
+      case 'missile': {
+        const max = Math.max(1, Math.min(w.primary.maxLocks, w.ammo));
+        this.setRing(this.els.fireRing, w.locks.length / max, '#ff4a4a');
+        this.setText(this.els.fireSub, w.locks.length ? `◆${w.locks.length}` : String(w.ammo));
+        break;
+      }
+      case 'scatter':
+        this.setRing(this.els.fireRing, w.cooldown > 0 ? 0 : 1, '#ff5ad8');
+        this.setText(this.els.fireSub, '');
+        break;
+    }
+    const full = w.secCharges >= w.secondary.charges;
+    this.setRing(this.els.specialRing, full ? 1 : w.secRechargeRatio, full ? '#5cff8a' : '#38e8ff');
+    this.setText(this.els.specialSub, `${'●'.repeat(w.secCharges)}${'○'.repeat(Math.max(0, w.secondary.charges - w.secCharges))}`);
   }
 
   private updateBoss(world: World): void {
@@ -231,26 +226,43 @@ export class Hud {
     if (this.els.boss.hidden) {
       this.els.boss.hidden = false;
       this.els.bossName.innerHTML = ruby(ENEMIES.dreadnought.name);
+      // ここまで減らすと動力炉が出る、という目盛り
+      this.els.bossMark.style.left = `${PHASE3_HULL * 100}%`;
       this.els.wave.textContent = '';
     }
     const s = boss.ship;
     this.els.bossFill.style.width = `${(s.hull / s.hullMax) * 100}%`;
     this.els.bossFill.classList.toggle('shielded', s.shieldBlocks);
-    const gens = s.subsystems.filter((x) => x.def.type === 'generator' && !x.destroyed).length;
-    let hint = plain(BOSS_HINT[boss.phase] ?? '');
-    if (boss.phase === 1) hint = `シールド はっせいそうち のこり ${gens}`;
-    else if (boss.phase === 2) hint = `${Math.round(((s.hull / s.hullMax - PHASE3_HULL) / (1 - PHASE3_HULL)) * 100)}% で どうりょくろ が でる`;
-    else if (boss.phase === 3) hint = 'どうりょくろ を ねらえ！';
-    if (this.els.bossHint.textContent !== hint) this.els.bossHint.textContent = hint;
+    this.els.root.classList.toggle('core', boss.phase === 3);
+    // 説明文のかわりにアイコン：のこりのシールド発生装置（青）、主砲（赤）
+    let gens = 0;
+    let gensMax = 0;
+    let cannon = false;
+    for (const x of s.subsystems) {
+      if (x.def.type === 'generator') {
+        gensMax++;
+        if (!x.destroyed) gens++;
+      }
+      if (x.def.type === 'cannon' && !x.destroyed) cannon = true;
+    }
+    const key = `${boss.phase}|${gens}|${cannon}`;
+    if (key !== this.bossKey) {
+      this.bossKey = key;
+      let html = '';
+      if (boss.phase === 1) for (let i = 0; i < gensMax; i++) html += `<i class="gen${i < gens ? '' : ' off'}"></i>`;
+      if (cannon) html += '<i class="can"></i>';
+      if (boss.phase === 3) html += '<i class="core"></i>';
+      this.els.bossPips.innerHTML = html;
+    }
   }
 }
 
 function controlsHint(kind: string): string {
   const fire =
     kind === 'beam'
-      ? '<kbd>クリック</kbd>を おして ためて はなす'
+      ? '<kbd>クリック</kbd> ためて はなす'
       : kind === 'missile'
-        ? '<kbd>クリック</kbd>おしたまま ロック → はなす'
+        ? '<kbd>クリック</kbd> おしたまま ロック'
         : '<kbd>クリック</kbd> うつ';
-  return `マウスで そうじゅう ・ ${fire} ・ <kbd>右クリック</kbd> とくしゅ ・ <kbd>W</kbd>/<kbd>Space</kbd> ブースト ・ <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> かいひ ・ <kbd>Esc</kbd> ポーズ`;
+  return `<kbd>マウス</kbd> そうじゅう ・ ${fire} ・ <kbd>右クリック</kbd> とくしゅ ・ <kbd>W</kbd> ブースト ・ <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> かいひ`;
 }

@@ -6,7 +6,6 @@ import {
   Color,
   DirectionalLight,
   AmbientLight,
-  Material,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -22,10 +21,11 @@ import {
   Vector3,
   type Texture,
   type WebGLRenderer,
+  type WebGLRenderTarget,
 } from 'three';
 import type { StageDef } from '../data/missions';
 import { Rng } from '../core/rng';
-import { glowTexture } from './models/kit';
+import { disposeObject, glowTexture } from './models/kit';
 
 const SKY_R = 900000;
 
@@ -239,18 +239,19 @@ export class Sky {
     const pm = new PMREMGenerator(renderer);
     const rt = pm.fromScene(s, 0, 1000, SKY_R * 2);
     pm.dispose();
+    glow.geometry.dispose();
+    (glow.material as MeshStandardMaterial).dispose();
+    this.envTarget?.dispose();
+    this.envTarget = rt;
     return rt.texture;
   }
 
+  private envTarget: WebGLRenderTarget | null = null;
+
   dispose(): void {
-    this.scene.traverse((o) => {
-      const m = o as Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as (Material & { map?: Texture | null }) | undefined;
-      if (mat) {
-        mat.map?.dispose();
-        mat.dispose();
-      }
-    });
+    disposeObject(this.scene);
+    this.envTarget?.dispose();
+    this.envTarget = null;
   }
+
 }

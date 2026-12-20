@@ -8,9 +8,10 @@ import { statBars } from '../sim/loadout';
 import type { SaveData } from '../save';
 import { escapeHtml, plain, ruby } from './ruby';
 
-type SlotKey = 'primary' | 'secondary' | 'engine' | 'shield' | 'armor' | 'paint';
+type SlotKey = 'frame' | 'primary' | 'secondary' | 'engine' | 'shield' | 'armor' | 'paint';
 
 const SLOT_LABEL: Record<SlotKey, string> = {
+  frame: '{艦体|かんたい}',
   primary: '{主砲|しゅほう}',
   secondary: '{副兵装|ふくへいそう}',
   engine: 'エンジン',
@@ -47,7 +48,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 /** ハンガー画面：フレームを選び、スロットごとにパーツを付けかえる */
 export class HangarUI {
-  private slot: SlotKey = 'primary';
+  private slot: SlotKey = 'frame';
   private preview: Loadout | null = null;
 
   constructor(
@@ -55,7 +56,7 @@ export class HangarUI {
     private onChange: (l: Loadout) => void,
     private onSound: (kind: 'move' | 'select') => void,
   ) {
-    $('frame-list').addEventListener('click', (e) => {
+    $('option-list').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-frame]');
       if (!b) return;
       const id = b.dataset.frame as Loadout['frame'];
@@ -78,7 +79,7 @@ export class HangarUI {
     opts.addEventListener('click', (e) => this.onOption(e));
     opts.addEventListener('pointerover', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-opt]');
-      if (!b || this.slot === 'paint') return;
+      if (!b || this.slot === 'paint' || this.slot === 'frame') return;
       this.preview = { ...this.loadout, [this.slot]: b.dataset.opt };
       this.renderStats();
     });
@@ -134,7 +135,7 @@ export class HangarUI {
       return;
     }
     const b = t.closest<HTMLButtonElement>('[data-opt]');
-    if (!b || this.slot === 'paint') return;
+    if (!b || this.slot === 'paint' || this.slot === 'frame') return;
     this.preview = null;
     this.set({ ...this.loadout, [this.slot]: b.dataset.opt } as Loadout);
     this.onSound('select');
@@ -146,21 +147,14 @@ export class HangarUI {
     document.documentElement.style.setProperty('--glow', l.paint.glow);
 
     $('slot-tabs').innerHTML = this.save.slots
-      .map((s, i) => `<button type="button" role="tab" data-myslot="${i}" aria-selected="${i === this.save.slot}">マイ戦艦 ${i + 1}<br><small>${escapeHtml(getFrame(s.frame).name)}</small></button>`)
+      .map((s, i) => `<button type="button" role="tab" data-myslot="${i}" aria-selected="${i === this.save.slot}"><span class="st-label">マイ戦艦 </span>${i + 1}<br><small>${escapeHtml(getFrame(s.frame).name)}</small></button>`)
       .join('');
-
-    $('frame-list').innerHTML = FRAMES.map(
-      (fr) => `<button type="button" class="frame-card" data-frame="${fr.id}" aria-pressed="${fr.id === l.frame}" style="--accent:${fr.defaults.paint.glow}">
-        <div class="fc-name">${escapeHtml(fr.name)}</div>
-        <div class="fc-code">${escapeHtml(fr.code)}</div>
-        <div class="fc-type">${ruby(fr.typeLabel)}</div>
-      </button>`,
-    ).join('');
 
     $('ship-name').textContent = f.code;
     $('ship-type').innerHTML = `${escapeHtml(f.name)} ・ ${ruby(f.typeLabel)}`;
 
     const valueOf: Record<SlotKey, string> = {
+      frame: f.name,
       primary: PRIMARIES[l.primary].name,
       secondary: plain(SECONDARIES[l.secondary].name),
       engine: ENGINES[l.engine].name,
@@ -170,7 +164,7 @@ export class HangarUI {
     };
     $('slot-list').innerHTML = (Object.keys(SLOT_LABEL) as SlotKey[])
       .map(
-        (k) => `<button type="button" class="slot-btn" data-slot="${k}" aria-pressed="${k === this.slot}">
+        (k) => `<button type="button" class="slot-btn" role="tab" data-slot="${k}" aria-selected="${k === this.slot}" aria-pressed="${k === this.slot}">
           <div class="s-label">${ruby(SLOT_LABEL[k])}</div>
           <div class="s-value">${
             k === 'paint'
@@ -181,7 +175,13 @@ export class HangarUI {
       )
       .join('');
 
-    $('option-list').innerHTML = this.optionsHtml(l);
+    const list = $('option-list');
+    const changedTab = list.dataset.slot !== this.slot;
+    list.innerHTML = this.optionsHtml(l);
+    list.dataset.slot = this.slot;
+    if (changedTab) list.scrollTop = 0;
+    // 選んだタブが見えるように横スクロール
+    $('slot-list').querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
     const diffs = Object.values(DIFFICULTIES);
     $('difficulty').innerHTML = diffs
@@ -201,6 +201,14 @@ export class HangarUI {
         <div class="o-delta">${modsText(mods)}</div>
       </button>`;
     switch (this.slot) {
+      case 'frame':
+        return FRAMES.map(
+          (fr) => `<button type="button" class="opt frame-card" data-frame="${fr.id}" aria-pressed="${fr.id === l.frame}" style="--accent:${fr.defaults.paint.glow}">
+            <div class="o-name">${escapeHtml(fr.name)} <span class="fc-code">${escapeHtml(fr.code)}</span></div>
+            <div class="fc-type">${ruby(fr.typeLabel)}</div>
+            <div class="o-desc">${ruby(fr.description)}</div>
+          </button>`,
+        ).join('');
       case 'primary':
         return Object.values(PRIMARIES)
           .map((w) => opt(w.id, w.name, w.description, w.mods, w.id === l.primary, w.id === f.affinity ? '<span class="aff">あいしょう◎ こうげき+20%</span>' : ''))

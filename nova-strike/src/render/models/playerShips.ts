@@ -36,7 +36,7 @@ export function makeFlameMaterial(color: string | number): ShaderMaterial {
         float along = 1.0 - vUv.y; // 1 = 根元, 0 = 先
         float flick = 0.85 + 0.15 * sin(uTime * 60.0 + vUv.x * 30.0);
         float a = pow(along, 1.6) * pow(vFres, 1.5) * flick;
-        vec3 c = mix(uColor, vec3(1.0), pow(along, 4.0) * 0.8);
+        vec3 c = mix(uColor, vec3(1.0), pow(along, 4.0) * 0.45);
         gl_FragColor = vec4(c * a * uIntensity * 2.0, a);
       }`,
     transparent: true,

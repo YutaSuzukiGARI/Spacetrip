@@ -4,7 +4,6 @@ import {
   Group,
   HemisphereLight,
   DirectionalLight,
-  Material,
   Mesh,
   MeshBasicMaterial,
   NormalBlending,
@@ -32,7 +31,7 @@ import { ExplosionFx } from './fx/explosions';
 import { ParticleSystem } from './fx/particles';
 import { Trail, TrailRenderer } from './fx/trails';
 import { aimPivot, buildEnemy, type EnemyModel } from './models/enemyShips';
-import { glowTexture } from './models/kit';
+import { disposeObject, glowTexture } from './models/kit';
 import { buildPlayerShip, setEngineThrottle, type PlayerModel } from './models/playerShips';
 import { PostFx } from './post';
 import { Sky } from './sky';
@@ -95,6 +94,14 @@ export class BattleView {
   whiteFlash = 0;
   private aberration = 0;
   private boostSmooth = 0;
+  /** 出撃直後のワープアウト演出の残り時間 */
+  private introWarp = 1.8;
+  /** 字幕のかわりの合図（画面のふちの光）：警報・修理・場外 */
+  private alertTimer = 0;
+  private healFlash = 0;
+  private outOfBounds = false;
+  /** これから現れる敵のワープ演出（id → 長さ） */
+  private pendingWarp = new Map<number, number>();
   private height = 1;
   private pixelRatio = 1;
 
@@ -155,15 +162,45 @@ export class BattleView {
   dispose(): void {
     this.unsub();
     this.scene.environment?.dispose();
-    this.post.composer.dispose();
-    this.scene.traverse((o) => {
-      const m = o as Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as Material | Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
+    this.post.dispose();
+    for (const w of this.wrecks) this.scene.remove(w.view.model.root);
+    disposeObject(this.scene);
+    this.pickupGeom.dispose();
     this.sky.dispose();
+  }
+
+  /** 画面のふちの光で状況を知らせる（警報・主砲チャージ・場外・修理・ピンチ） */
+  private updateEdge(dt: number): void {
+    const w = this.world;
+    const t = this.time;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const add = (amt: number, cr: number, cg: number, cb: number) => {
+      r += amt * cr;
+      g += amt * cg;
+      b += amt * cb;
+    };
+    if (this.alertTimer > 0) {
+      this.alertTimer -= dt;
+      add(Math.pow(0.5 + 0.5 * Math.sin(t * 9), 2) * 0.9, 1.4, 0.08, 0.05);
+    }
+    const boss = w.boss;
+    if (boss && boss.telegraphing) {
+      const prog = boss.cannonTimer / CANNON_CHARGE;
+      add((0.5 + 0.5 * Math.sin(t * (8 + prog * 18))) * (0.35 + prog * 0.5), 1.4, 0.1, 0.06);
+    }
+    if (this.outOfBounds) add((0.5 + 0.5 * Math.sin(t * 5)) * 0.6, 1.2, 0.6, 0.05);
+    const p = w.player;
+    if (p.alive && p.hull / p.hullMax < 0.25) add(Math.pow(Math.max(0, Math.sin(t * 5.5)), 6) * 0.5, 1.2, 0.05, 0.05);
+    if (this.healFlash > 0) {
+      this.healFlash = Math.max(0, this.healFlash - dt * 1.4);
+      add(this.healFlash * 0.8, 0.2, 1.3, 0.4);
+    }
+    const amt = Math.max(r, g, b);
+    const u = this.post.final.uniforms;
+    u.uEdge.value = amt;
+    if (amt > 1e-3) u.uEdgeColor.value.setRGB(r / amt, g / amt, b / amt);
   }
 
   /** 3D 座標 → 画面座標（HUD 用）。画面の後ろなら z > 1 */
@@ -193,7 +230,9 @@ export class BattleView {
     switch (e.type) {
       case 'hit':
         if (e.blocked) {
+          // シールドではじかれた：青い波紋（字幕なしで「効いていない」とわかる）
           this.explosions.sparks(e.pos, 0x7fe0ff, 4, 80, 3);
+          this.explosions.ring(e.pos, 60, 0.35, 0x6fd8ff, true);
           const v = this.views.get(e.targetId);
           if (v && 'shield' in v.model && v.model.shield) v.shieldFade = 1;
         } else if (e.shield) {
@@ -278,8 +317,24 @@ export class BattleView {
         this.explosions.sparks(e.pos, 0xffc080, 14, 90, 2.5);
         break;
       case 'pickup':
+        this.healFlash = 1;
         this.explosions.flash(e.pos, 50, 0.4, 0x5cff8a);
         this.explosions.ring(e.pos, 40, 0.4, 0x5cff8a, true);
+        break;
+      case 'warpIn': {
+        // 敵の出現：光って、前後に伸びた姿から実体化する
+        const big = e.size === 'L';
+        this.explosions.flash(e.pos, big ? 900 : e.size === 'M' ? 120 : 60, big ? 0.7 : 0.35, 0xbfe0ff);
+        this.explosions.ring(e.pos, big ? 700 : 70, big ? 0.8 : 0.4, 0x9fd0ff, true);
+        this.pendingWarp.set(e.id, big ? 1.4 : 0.7);
+        break;
+      }
+      case 'bossWarning':
+        this.alertTimer = 4.2;
+        this.cam.addTrauma(0.25);
+        break;
+      case 'outOfBounds':
+        this.outOfBounds = e.active;
         break;
       case 'bossArrive': {
         // ワープアウト：閃光＋光の筋
@@ -359,7 +414,9 @@ export class BattleView {
       }
     }
     this.scene.add(model.root);
-    const v: ShipView = { ship: s, model, isPlayer: s.team === 'player', flash: 0, trails, warp: 0, smokeTimer: 0, shieldFade: 0, hatchOpen: 0, breakT: 0 };
+    const warp = this.pendingWarp.get(s.id) ?? 0;
+    this.pendingWarp.delete(s.id);
+    const v: ShipView = { ship: s, model, isPlayer: s.team === 'player', flash: 0, trails, warp, smokeTimer: 0, shieldFade: 0, hatchOpen: 0, breakT: 0 };
     this.views.set(s.id, v);
     return v;
   }
@@ -367,10 +424,7 @@ export class BattleView {
   private removeView(v: ShipView): void {
     this.scene.remove(v.model.root);
     for (const t of v.trails) this.trails.remove(t);
-    v.model.root.traverse((o) => {
-      const m = o as Mesh;
-      if (m.geometry && m.geometry.attributes.position.count > 200) m.geometry.dispose();
-    });
+    disposeObject(v.model.root);
   }
 
   private updateView(v: ShipView, alpha: number, dt: number): void {
@@ -385,9 +439,10 @@ export class BattleView {
     // ワープアウト：前後に引き伸ばされた姿から元に戻る
     if (v.warp > 0) {
       v.warp = Math.max(0, v.warp - dt);
-      const k = v.warp / 1.4;
+      const k = Math.min(1, v.warp / 1.4);
+      const len = s.layout ? 800 : 120;
       v.model.body.scale.set(1, 1, 1 + k * k * 8);
-      v.model.body.position.z = -k * k * 800;
+      v.model.body.position.z = -k * k * len;
     }
 
     // エンジン
@@ -567,9 +622,16 @@ export class BattleView {
     const p = w.player;
     const pv = this.views.get(p.id);
     this.boostSmooth += ((p.boosting ? 1 : 0) - this.boostSmooth) * Math.min(1, dt * 4);
+    // ワープアウト：最初は星が線になって流れ、画角が広く、白く光ってから通常の宇宙へ
+    const warpK = this.introWarp > 0 ? Math.min(1, this.introWarp / 1.2) : 0;
+    if (this.introWarp > 0) {
+      if (this.introWarp === 1.8) this.whiteFlash = 0.5;
+      this.introWarp = Math.max(0, this.introWarp - dt);
+    }
+    const boostFx = Math.max(this.boostSmooth, warpK * 2.2);
     if (pv) {
       const speedRatio = Math.min(1, p.vel.length() / 300);
-      this.cam.update(dt, pv.model.root.position, pv.model.root.quaternion, getFrame(w.loadout.frame).length, this.boostSmooth, speedRatio, p.vel);
+      this.cam.update(dt, pv.model.root.position, pv.model.root.quaternion, getFrame(w.loadout.frame).length, boostFx, speedRatio, p.vel);
       this.playerShield.position.copy(pv.model.root.position);
       this.playerShield.scale.setScalar(getFrame(w.loadout.frame).radius * 1.6);
     }
@@ -593,12 +655,13 @@ export class BattleView {
     this.explosions.update(dt, cam);
     this.trails.update(cam);
     _v2.copy(p.vel);
-    this.dust.update(cam.position, _v2, 0.012 + this.boostSmooth * 0.05, 0.6 + this.boostSmooth * 0.8);
+    this.dust.update(cam.position, _v2, 0.012 + boostFx * 0.05, 0.6 + boostFx * 0.8);
 
     // 仕上げ
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.8);
     this.whiteFlash = Math.max(0, this.whiteFlash - dt * 0.9);
-    this.aberration += (this.boostSmooth * 1 + this.damageFlash * 1.5 - this.aberration) * Math.min(1, dt * 6);
+    this.aberration += (boostFx * 1 + this.damageFlash * 1.5 - this.aberration) * Math.min(1, dt * 6);
+    this.updateEdge(dt);
     const u = this.post.final.uniforms;
     u.uAberration.value = this.aberration;
     u.uDamage.value = this.damageFlash;

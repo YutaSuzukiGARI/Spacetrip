@@ -1,4 +1,4 @@
-import { Vector2, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Color, Vector2, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -13,6 +13,8 @@ const FinalShader = {
     uDamage: { value: 0 },
     uWhite: { value: 0 },
     uVignette: { value: 0.35 },
+    uEdgeColor: { value: new Color(1, 0.1, 0.05) },
+    uEdge: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -23,6 +25,8 @@ const FinalShader = {
     uniform float uDamage;
     uniform float uWhite;
     uniform float uVignette;
+    uniform vec3 uEdgeColor;
+    uniform float uEdge;
     varying vec2 vUv;
     void main() {
       vec2 c = vUv - 0.5;
@@ -36,6 +40,10 @@ const FinalShader = {
       col *= vig;
       // 被弾：画面のふちが赤く
       col = mix(col, vec3(1.6, 0.05, 0.05), uDamage * smoothstep(0.08, 0.5, r2) * 0.85);
+      // 状況の合図（字幕のかわり）：警報は赤、場外は琥珀、修理は緑に、画面のふちが光る
+      vec2 ec = abs(c) * 2.0;
+      float edge = smoothstep(0.55, 1.0, max(ec.x, ec.y));
+      col += uEdgeColor * uEdge * edge * edge;
       col += vec3(uWhite);
       gl_FragColor = vec4(col, 1.0);
     }`,
@@ -78,5 +86,10 @@ export class PostFx {
 
   render(dt: number): void {
     this.composer.render(dt);
+  }
+
+  dispose(): void {
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
   }
 }

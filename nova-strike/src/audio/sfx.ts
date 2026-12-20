@@ -197,6 +197,14 @@ export class Sfx {
     this.tone('sine', 140, 60, 0.6, 0.3);
     this.noiseBurst(0.6, 0.25, 900, 200, 1);
   }
+  /** 敵のワープアウト：シュワッと上がる音 */
+  warp(big: boolean, dist = 0): void {
+    if (!this.ok('warp', 0.12)) return;
+    const v = Math.max(0.15, 1 - dist / 3500);
+    this.noiseBurst(big ? 0.9 : 0.45, (big ? 0.28 : 0.14) * v, 300, big ? 2400 : 5000, 1.2, 'bandpass');
+    this.tone('sine', big ? 900 : 1600, big ? 120 : 300, big ? 0.8 : 0.35, (big ? 0.12 : 0.06) * v);
+  }
+  /** 修理：きらきら上がる音（pickup と同じ） */
   alarm(): void {
     if (!this.ctx || !this.soundOn) return;
     for (let i = 0; i < 4; i++) {

@@ -36,6 +36,7 @@ export type GameEvent =
   | { type: 'bump'; pos: Vector3 }
   | { type: 'pickup'; kind: 'repair'; pos: Vector3 }
   | { type: 'wave'; index: number; label: string; message: string }
+  | { type: 'warpIn'; id: number; pos: Vector3; size: SizeClass }
   | { type: 'bossWarning' }
   | { type: 'bossArrive'; id: number; pos: Vector3 }
   | { type: 'bossPhase'; phase: number }

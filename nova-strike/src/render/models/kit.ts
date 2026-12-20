@@ -21,6 +21,9 @@ import {
   TorusGeometry,
   Vector3,
   type Material,
+  type Object3D,
+  type ShaderMaterial,
+  type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Rng } from '../../core/rng';
@@ -64,6 +67,7 @@ export function panelTexture(): CanvasTexture {
     g.fillRect(x, y, 2 + rng.next() * 6, 2 + rng.next() * 3);
   }
   panelTex = new CanvasTexture(c);
+  panelTex.userData.shared = true;
   panelTex.wrapS = panelTex.wrapT = RepeatWrapping;
   panelTex.colorSpace = SRGBColorSpace;
   panelTex.anisotropy = 4;
@@ -95,6 +99,7 @@ export function windowTexture(): CanvasTexture {
     }
   }
   windowTex = new CanvasTexture(c);
+  windowTex.userData.shared = true;
   windowTex.wrapS = windowTex.wrapT = RepeatWrapping;
   windowTex.colorSpace = SRGBColorSpace;
   return windowTex;
@@ -116,6 +121,7 @@ export function glowTexture(): CanvasTexture {
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
   glowTex = new CanvasTexture(c);
+  glowTex.userData.shared = true;
   return glowTex;
 }
 
@@ -173,7 +179,7 @@ export function makeShipMaterials(body: string, accent: string, glow: string, op
       flatShading: true,
     }),
     glow: new MeshBasicMaterial({ color: hdr(glow, 3.2), toneMapped: true }),
-    engine: new MeshBasicMaterial({ color: hdr(glow, 3.2) }),
+    engine: new MeshBasicMaterial({ color: hdr(glow, 2.2) }),
   };
 }
 
@@ -317,5 +323,31 @@ export function disposeTree(obj: Group | Mesh): void {
   obj.traverse((o) => {
     const m = o as Mesh;
     if (m.geometry) m.geometry.dispose();
+  });
+}
+
+function disposeTextureProps(holder: Record<string, unknown>): void {
+  for (const v of Object.values(holder)) {
+    const t = (v && typeof v === 'object' && 'value' in (v as object) ? (v as { value: unknown }).value : v) as Texture | null;
+    if (t && (t as Texture).isTexture && !t.userData.shared) t.dispose();
+  }
+}
+
+/**
+ * 3D オブジェクト以下を GPU から解放する（ジオメトリ・マテリアル・テクスチャ）。
+ * userData.shared が付いた共有のマテリアル・テクスチャは残す。
+ */
+export function disposeObject(root: Object3D): void {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+    const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as Material[];
+    for (const mat of mats) {
+      if (mat.userData.shared) continue;
+      disposeTextureProps(mat as unknown as Record<string, unknown>);
+      const uniforms = (mat as ShaderMaterial).uniforms;
+      if (uniforms) disposeTextureProps(uniforms as unknown as Record<string, unknown>);
+      mat.dispose();
+    }
   });
 }

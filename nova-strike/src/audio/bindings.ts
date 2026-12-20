@@ -78,6 +78,9 @@ export function bindSfx(world: World, sfx: Sfx): () => void {
       case 'pickup':
         sfx.pickup();
         break;
+      case 'warpIn':
+        sfx.warp(e.size === 'L', dist(e.pos));
+        break;
       case 'bossWarning':
         sfx.alarm();
         sfx.setMusic(2);

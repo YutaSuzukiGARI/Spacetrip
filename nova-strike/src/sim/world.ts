@@ -26,6 +26,8 @@ export interface WorldOptions {
   difficulty: DifficultyId;
   seed?: number;
   levelAssist?: boolean;
+  /** 追加の照準アシスト（度）。タッチ操作はマウスより細かくねらいにくいので足す */
+  extraAimAssist?: number;
 }
 
 /** 部位に当たったとき船体へ通るダメージの割合 */
@@ -59,6 +61,7 @@ export class World {
   readonly loadout: Loadout;
   readonly playerStats: ShipStats;
   readonly glowColor: number;
+  readonly extraAimAssist: number;
   readonly arenaCenter = new Vector3();
 
   time = 0;
@@ -91,6 +94,7 @@ export class World {
     this.rng = new Rng(opts.seed ?? 12345);
     this.mission = opts.mission;
     this.difficulty = DIFFICULTIES[opts.difficulty];
+    this.extraAimAssist = opts.extraAimAssist ?? 0;
     this.loadout = opts.loadout;
     this.playerStats = computeShipStats(opts.loadout);
     this.glowColor = parseInt(opts.loadout.paint.glow.slice(1), 16);
@@ -170,7 +174,7 @@ export class World {
    */
   aimDirection(origin: Vector3, fwd: Vector3, speed: number, range: number, out: Vector3): TargetRef | null {
     out.copy(fwd);
-    const cone = this.difficulty.aimAssist * DEG;
+    const cone = (this.difficulty.aimAssist + this.extraAimAssist) * DEG;
     if (cone <= 0) return null;
     const c = findTargetInCone(this, origin, fwd, cone, range * 1.1);
     if (!c) return null;

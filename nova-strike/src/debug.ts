@@ -46,6 +46,10 @@ export function installDebug(game: Game): void {
     hangar() {
       game.goHangar();
     },
+    /** ボスを倒したことにして結果画面へ（画面の確認用） */
+    finish() {
+      game.world?.director.onBossKilled();
+    },
   };
   (window as unknown as { __nova: typeof api }).__nova = api;
 }

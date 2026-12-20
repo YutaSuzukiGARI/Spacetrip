@@ -29,6 +29,19 @@ describe('作戦の進行（ディレクター）', () => {
     expect(w.boss!.ship.shieldBlocks).toBe(true);
   });
 
+  it('出現する敵はワープの合図（warpIn）を出す。ボスは専用演出なので出さない', () => {
+    const w = new World({ loadout: defaultLoadout('stormray'), mission: MISSION_1, difficulty: 'normal', seed: 3 });
+    const warped = new Set<number>();
+    w.events.on('warpIn', (e) => warped.add(e.id));
+    for (let i = 0; i < 60 * 4; i++) w.step(emptyInput());
+    const enemies = w.ships.filter((s) => s.team === 'enemy' && s.kind !== 'missile');
+    expect(enemies.length).toBeGreaterThan(0);
+    for (const e of enemies) expect(warped.has(e.id)).toBe(true);
+    w.director.skipToBoss();
+    for (let i = 0; i < 60 * 2; i++) w.step(emptyInput());
+    expect(warped.has(w.boss!.ship.id)).toBe(false);
+  });
+
   it('同じシードなら同じ結果になる（決定的）', () => {
     const a = runMission('houndeye', 'normal', 11, 90);
     const b = runMission('houndeye', 'normal', 11, 90);

@@ -1,12 +1,10 @@
 import { Quaternion, Vector3 } from 'three';
-import { ENEMIES, SUBSYSTEM_NAMES } from '../data/enemies';
 import type { GameEvent } from '../sim/events';
 import type { Ship } from '../sim/entities';
 import { resolveTarget } from '../sim/targeting';
 import type { World } from '../sim/world';
 import type { BattleView } from '../render/view';
 import type { InputManager } from './input';
-import { plain } from './ruby';
 
 const _p = new Vector3();
 const _q = new Vector3();
@@ -48,6 +46,8 @@ export class Overlay {
   private time = 0;
   private unsub: (() => void) | null = null;
   private hitMarker = 0;
+  /** スマホの操作（仮想スティック）を表示するか */
+  touchUI = false;
   private killMarker = 0;
 
   constructor(
@@ -98,18 +98,16 @@ export class Overlay {
         } else {
           const big = e.size === 'L' || e.size === 'BOSS';
           this.popup(e.pos, `+${e.score.toLocaleString()}`, big ? '#fff36a' : '#ffffff', big ? 34 : 22, big ? 1.6 : 1.0);
-          if (e.combo >= 4 && e.combo % 4 === 0) this.popup(e.pos, `${e.combo} COMBO!`, '#ff8af0', 20, 1.2, 28);
         }
         this.killMarker = 0.35;
         break;
       case 'subsystemDestroyed':
-        this.popup(e.pos, `${plain(SUBSYSTEM_NAMES[e.subType])} はかい！ +${e.score.toLocaleString()}`, '#7affd8', 22, 1.4);
+        this.popup(e.pos, `+${e.score.toLocaleString()}`, '#7affd8', 26, 1.4);
         this.killMarker = 0.3;
         break;
       case 'hit':
         if (e.targetTeam === 'enemy') {
           this.hitMarker = 0.12;
-          if (e.blocked) this.popup(e.pos, 'ガード', '#8fb8ff', 14, 0.5);
         }
         break;
       case 'playerHit':
@@ -161,7 +159,39 @@ export class Overlay {
     }
     this.drawArcs(world, view, dt);
     this.drawPopups(view, dt);
+    if (input.enabled && (this.touchUI || input.isTouch)) this.drawStick(input);
     this.drawRadar(world);
+  }
+
+  /** 仮想スティック：指を置いた場所に出る。置いていないときは左下にうっすら案内 */
+  private drawStick(input: InputManager): void {
+    const ctx = this.ctx;
+    const st = input.touchStickState;
+    const r = input.stickRadius;
+    const active = st.id >= 0;
+    const ox = active ? st.ox : Math.max(r + 24, this.w * 0.14);
+    const oy = active ? st.oy : this.h - r - 34;
+    ctx.save();
+    ctx.globalAlpha = active ? 0.9 : 0.35;
+    ctx.strokeStyle = 'rgba(160, 240, 255, 0.7)';
+    ctx.fillStyle = 'rgba(20, 40, 70, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ox, oy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 未使用中は、つまみがゆっくり円をえがいて「ここをなぞる」と伝える
+    const ga = this.time * 2.2;
+    const gk = Math.max(0, Math.sin(this.time * 1.1)) * r * 0.45;
+    const kx = active ? st.x : ox + Math.cos(ga) * gk;
+    const ky = active ? st.y : oy + Math.sin(ga) * gk;
+    ctx.fillStyle = active ? 'rgba(56, 232, 255, 0.75)' : 'rgba(160, 240, 255, 0.4)';
+    ctx.shadowColor = '#38e8ff';
+    ctx.shadowBlur = active ? 14 : 0;
+    ctx.beginPath();
+    ctx.arc(kx, ky, r * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // ───────────── 照準 ─────────────
@@ -309,10 +339,16 @@ export class Overlay {
         this.corners(_q.x, _q.y, size, size * 0.35);
       }
       if (s.stun > 0) {
-        ctx.fillStyle = '#9fd8ff';
-        ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('STUN', _q.x, _q.y - size - 4);
+        // しびれ中：青い点線の輪がまわる
+        ctx.strokeStyle = '#9fd8ff';
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 5]);
+        ctx.lineDashOffset = -this.time * 30;
+        ctx.beginPath();
+        ctx.arc(_q.x, _q.y, size * 1.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }
@@ -354,6 +390,14 @@ export class Overlay {
         ctx.rotate(this.time * 1.5);
         ctx.strokeRect(-size * pulse, -size * pulse, size * 2 * pulse, size * 2 * pulse);
         ctx.rotate(-this.time * 1.5);
+        // 文字のかわりに、ソナーのように広がる輪で「ここ！」と知らせる
+        const k = (this.time * 1.2) % 1;
+        ctx.globalAlpha = (1 - k) * 0.8;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * (1.2 + k * 2.6), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = shielded ? 0.45 : 1;
       } else {
         ctx.beginPath();
         ctx.moveTo(0, -size);
@@ -377,12 +421,6 @@ export class Overlay {
         ctx.beginPath();
         ctx.arc(0, 0, size + 7, -Math.PI / 2, -Math.PI / 2 + hp * Math.PI * 2);
         ctx.stroke();
-      }
-      if (weak) {
-        ctx.font = 'bold 12px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = color;
-        ctx.fillText(type === 'core' ? 'ここが じゃくてん！' : 'ねらえ！', 0, -size - 14);
       }
       ctx.restore();
     }
@@ -426,7 +464,6 @@ export class Overlay {
     ctx.shadowBlur = 0;
 
     // 名前・距離・HP
-    const name = sub ? plain(SUBSYSTEM_NAMES[sub.def.type]) : plain(ENEMIES[s.kind as keyof typeof ENEMIES]?.name ?? '');
     const hp = sub ? sub.hp / sub.hpMax : s.hull / s.hullMax;
     const shield = !sub && s.shieldMax > 0 ? s.shield / s.shieldMax : 0;
     const bw = 84;
@@ -439,10 +476,7 @@ export class Overlay {
       ctx.fillStyle = '#5ad8ff';
       ctx.fillRect(-bw / 2, by - 4, bw * shield, 3);
     }
-    ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff6c8';
-    ctx.fillText(name, 0, by + 20);
     ctx.font = '11px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(255, 246, 200, 0.75)';
     ctx.fillText(`${Math.round(dist)} m`, 0, -r - 16);
@@ -499,14 +533,6 @@ export class Overlay {
       ctx.closePath();
       ctx.stroke();
       ctx.restore();
-      if (n === 0) {
-        ctx.save();
-        ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.fillStyle = '#ff6a6a';
-        ctx.textAlign = 'left';
-        ctx.fillText('LOCK', _q.x + 26, _q.y - 18);
-        ctx.restore();
-      }
     }
     for (const [k, v] of this.lockFlash) {
       const nv = v - 1 / 60;
@@ -602,7 +628,7 @@ export class Overlay {
       const scale = k < 0.12 ? 0.6 + (k / 0.12) * 0.6 : 1.2 - Math.min(0.2, (k - 0.12) * 0.5);
       ctx.save();
       ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      ctx.translate(_q.x, _q.y - 24 - pp.t * 40);
+      ctx.translate(_q.x, _q.y - 52 - pp.t * 40);
       ctx.scale(scale, scale);
       ctx.font = `900 ${pp.size}px system-ui, sans-serif`;
       ctx.textAlign = 'center';

@@ -47,14 +47,24 @@ const VOID_BODY = '#4a505c';
 const VOID_ACCENT = '#b3122a';
 const VOID_GLOW = '#ff3040';
 
+/** 敵のマテリアルは全艦で共有（作戦をやり直しても作り直さない） */
+function markShared(m: ShipMaterials): ShipMaterials {
+  for (const mat of Object.values(m)) {
+    mat.userData.shared = true;
+    const map = (mat as { map?: { userData: Record<string, unknown> } | null }).map;
+    if (map) map.userData.shared = true;
+  }
+  return m;
+}
+
 let sharedMats: ShipMaterials | null = null;
 function voidMats(): ShipMaterials {
-  return (sharedMats ??= makeShipMaterials(VOID_BODY, VOID_ACCENT, VOID_GLOW, { scale: 1, hullDark: true }));
+  return (sharedMats ??= markShared(makeShipMaterials(VOID_BODY, VOID_ACCENT, VOID_GLOW, { scale: 1, hullDark: true })));
 }
 
 let capitalMats: ShipMaterials | null = null;
 function capMats(): ShipMaterials {
-  return (capitalMats ??= makeShipMaterials('#5a606c', VOID_ACCENT, VOID_GLOW, { scale: 0.08, hullDark: true }));
+  return (capitalMats ??= markShared(makeShipMaterials('#5a606c', VOID_ACCENT, VOID_GLOW, { scale: 0.08, hullDark: true })));
 }
 
 /** 弱点（シールド発生装置）は青白く光らせて目立たせる */

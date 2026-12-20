@@ -26,7 +26,7 @@
       <p class="credit">背景の惑星画像：NASA（パブリックドメイン）</p>
     </section>
 
-    <!-- ハンガー（戦艦をえらぶ・カスタム） -->
+    <!-- ハンガー（戦艦をえらぶ・カスタム）。スマホ前提：左に戦艦、右にタブ式のパネル（縦持ちでは上下） -->
     <section id="hangar" class="screen" hidden>
       <header class="hangar-head">
         <button type="button" id="btn-hangar-back" class="ghost-btn" aria-label="タイトルへ">◀</button>
@@ -34,16 +34,15 @@
         <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="マイ戦艦"></div>
       </header>
       <div class="hangar-body">
-        <nav class="frame-list" id="frame-list" aria-label="フレーム（艦体）"></nav>
         <div class="hangar-stage" id="hangar-stage">
           <div class="ship-name" id="ship-name"></div>
           <div class="ship-type" id="ship-type"></div>
+          <div class="stats" id="stats"></div>
           <p class="drag-hint">ドラッグで まわせるよ</p>
         </div>
         <aside class="custom-panel" id="custom-panel">
-          <div class="slot-list" id="slot-list"></div>
+          <div class="slot-list" id="slot-list" role="tablist" aria-label="カスタムする ところ"></div>
           <div class="option-list" id="option-list"></div>
-          <div class="stats" id="stats"></div>
         </aside>
       </div>
       <footer class="hangar-foot">
@@ -52,7 +51,6 @@
         <button type="button" id="btn-launch" class="big-btn launch">🚀 しゅつげき！</button>
       </footer>
     </section>
-
     <!-- 戦闘 HUD -->
     <section id="hud" class="screen" hidden>
       <div class="hud-score">
@@ -64,7 +62,7 @@
         <div class="boss" id="hud-boss" hidden>
           <div class="boss-name" id="boss-name"></div>
           <div class="boss-bar"><div class="boss-fill" id="boss-fill"></div><div class="boss-mark"></div></div>
-          <div class="boss-hint" id="boss-hint"></div>
+          <div class="boss-pips" id="boss-pips" aria-hidden="true"></div>
         </div>
       </div>
       <button type="button" id="btn-pause" class="pause-btn" aria-label="ポーズ">II</button>
@@ -78,14 +76,13 @@
         <div class="weapon secondary"><div class="w-name" id="w-secondary"></div><div class="w-state" id="w-secondary-state"></div></div>
       </div>
       <canvas id="radar" width="180" height="180" aria-hidden="true"></canvas>
-      <div class="message" id="hud-message" aria-live="polite"></div>
-      <div class="sub-message" id="hud-sub" aria-live="polite"></div>
+      <div class="hazard" aria-hidden="true"><i></i><i></i></div>
       <div class="controls-hint" id="controls-hint"></div>
       <div class="touch-controls" id="touch-controls">
-        <button type="button" class="t-btn t-fire" id="t-fire">主砲</button>
-        <button type="button" class="t-btn t-special" id="t-special">とくしゅ</button>
-        <button type="button" class="t-btn t-boost" id="t-boost">ブースト</button>
-        <button type="button" class="t-btn t-dodge" id="t-dodge">かいひ</button>
+        <button type="button" class="t-btn t-fire" id="t-fire"><svg class="t-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /><circle class="t-ring-fill" id="t-fire-ring" cx="50" cy="50" r="46" /></svg><span class="t-label" id="t-fire-label">主砲</span><span class="t-sub" id="t-fire-sub"></span></button>
+        <button type="button" class="t-btn t-special" id="t-special"><svg class="t-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /><circle class="t-ring-fill" id="t-special-ring" cx="50" cy="50" r="46" /></svg><span class="t-label">とくしゅ</span><span class="t-sub" id="t-special-sub"></span></button>
+        <button type="button" class="t-btn t-boost" id="t-boost"><span class="t-label">ブースト</span></button>
+        <button type="button" class="t-btn t-dodge" id="t-dodge"><span class="t-label">かいひ</span></button>
       </div>
     </section>
 
@@ -115,6 +112,12 @@
       </div>
     </section>
 
+    <!-- スマホを縦にしたとき（戦闘中） -->
+    <div id="rotate" class="rotate" hidden>
+      <div class="rotate-icon" aria-hidden="true">📱</div>
+      <p>スマホを <b>よこむき</b> に してね</p>
+      <small>よこにすると ゲームが つづくよ</small>
+    </div>
     <div id="loading" class="loading">LOADING…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -76,6 +76,7 @@ export class Game {
     this.input = new InputManager(canvas);
     this.input.onPause = () => this.togglePause();
     this.overlay = new Overlay($('overlay') as HTMLCanvasElement, $('radar') as HTMLCanvasElement);
+    this.overlay.touchUI = this.touch;
     this.hangarView = new HangarView(this.renderer);
     this.hangarUI = new HangarUI(
       this.save,
@@ -196,6 +197,30 @@ export class Game {
     renderHelp(this.touch);
   }
 
+  /** スマホを縦にしている（戦闘は止めて「よこむきに」と出す） */
+  private portraitBlock = false;
+
+  private updateOrientation(): void {
+    const block = this.touch && this.h > this.w && (this.screen === 'mission' || this.screen === 'pause');
+    if (block !== this.portraitBlock) {
+      this.portraitBlock = block;
+      $('rotate').hidden = !block;
+      this.input.enabled = !block && this.screen === 'mission';
+      if (!block) this.last = performance.now();
+      if (block) this.sfx.stopAll();
+    }
+  }
+
+  /** スマホ：出撃のときに全画面＋よこむき固定をためす（対応していない端末では何もしない） */
+  private requestLandscape(): void {
+    if (!this.touch) return;
+    const el = document.documentElement as HTMLElement & { requestFullscreen?: (o?: FullscreenOptions) => Promise<void> };
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  }
+
   private resize(): void {
     this.w = window.innerWidth;
     this.h = window.innerHeight;
@@ -209,14 +234,32 @@ export class Game {
     this.layoutHangarView();
     this.view?.resize(this.w, this.h, this.dpr);
     this.overlay.resize(this.w, this.h, Math.min(window.devicePixelRatio || 1, 2));
+    this.updateOrientation();
   }
 
   /** タイトルではロゴの下に小さく、ハンガーでは右寄りに戦艦を置く */
   private layoutHangarView(): void {
     const title = this.screen === 'title';
-    this.hangarView.offsetX = title ? 0 : this.w > 900 ? 0.18 : 0;
-    this.hangarView.offsetY = title ? 0.62 : 0;
+    this.hangarView.offsetY = title ? 0.3 : 0;
     this.hangarView.showRing = !title;
+    const stage = $('hangar-stage');
+    if (title || stage.offsetParent === null) {
+      this.hangarView.setStage(null);
+    } else {
+      // 名前・性能バーにかぶらない場所に戦艦を置く
+      // よこむき：左下の性能バーの分だけ右へ。たてむき：名前の下〜性能バーの上
+      const r = stage.getBoundingClientRect();
+      const st = $('stats').getBoundingClientRect();
+      const name = $('ship-type').getBoundingClientRect();
+      if (this.w > this.h) {
+        const shift = Math.min(st.width * 0.45, r.width * 0.2);
+        this.hangarView.setStage({ left: r.left + shift, top: r.top, width: r.width - shift, height: r.height });
+      } else {
+        const top = Math.min(name.bottom, r.top + r.height * 0.4);
+        const bottom = Math.max(top + 60, st.top);
+        this.hangarView.setStage({ left: r.left, top, width: r.width, height: bottom - top });
+      }
+    }
   }
 
   // ───────────── 画面 ─────────────
@@ -226,6 +269,9 @@ export class Game {
     showScreen(id);
     this.layoutHangarView();
     this.input.enabled = id === 'mission';
+    this.portraitBlock = false;
+    $('rotate').hidden = true;
+    this.updateOrientation();
   }
 
   goTitle(): void {
@@ -247,6 +293,7 @@ export class Game {
     this.endWorld();
     this.sfx.unlock();
     this.sfx.ui('start');
+    this.requestLandscape();
     writeSave(this.save);
     const s = this.save.settings;
     this.seed = opts.seed ?? (Date.now() & 0xffffff);
@@ -256,6 +303,7 @@ export class Game {
       difficulty: s.difficulty,
       seed: this.seed,
       levelAssist: s.levelAssist,
+      extraAimAssist: this.touch ? 3 : 0,
     });
     this.world = world;
     this.view = new BattleView(this.renderer, world, this.quality);
@@ -354,7 +402,9 @@ export class Game {
     const dtReal = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
 
-    if (this.world && this.view && (this.screen === 'mission' || this.screen === 'result')) {
+    if (this.world && this.view && this.portraitBlock) {
+      this.view.render(1, 0);
+    } else if (this.world && this.view && (this.screen === 'mission' || this.screen === 'result')) {
       this.updateMission(dtReal);
     } else if (this.world && this.view && this.screen === 'pause') {
       this.view.render(1, 0);

@@ -15,6 +15,7 @@ import { getFrame } from '../data/frames';
 import { MISSION_1 } from '../data/missions';
 import type { Loadout } from '../data/types';
 import { buildPlayerShip, setEngineThrottle, type PlayerModel } from './models/playerShips';
+import { disposeObject } from './models/kit';
 import { PostFx } from './post';
 import { Sky } from './sky';
 
@@ -56,12 +57,13 @@ export class HangarView {
   setLoadout(l: Loadout): void {
     if (this.model) {
       this.scene.remove(this.model.root);
-      this.model.root.traverse((o) => (o as Mesh).geometry?.dispose());
+      disposeObject(this.model.root);
     }
     this.model = buildPlayerShip(l);
     this.scene.add(this.model.root);
     const f = getFrame(l.frame);
-    this.dist = f.length * 2.3 + 14;
+    this.shipLength = f.length;
+    this.fitDistance();
     this.ring.scale.setScalar(f.length * 0.75);
     this.ring.position.y = -f.length * 0.18;
     this.boost = 1;
@@ -75,18 +77,57 @@ export class HangarView {
 
   resize(w: number, h: number, pixelRatio: number): void {
     this.pixelRatio = pixelRatio;
+    this.viewW = w;
+    this.viewH = h;
     this.camera.aspect = w / h;
     // 縦長の画面では引いて全体を見せる
     this.camera.fov = w / h < 1 ? 55 : 38;
-    this.camera.updateProjectionMatrix();
+    this.applyViewOffset();
     this.post.setSize(w, h, pixelRatio);
+    this.fitDistance();
   }
 
-  /** 画面の中で戦艦を表示する位置（横長ではやや右寄り） */
-  offsetX = 0;
-  /** 上下の位置（タイトル画面ではロゴの下に置く） */
+  /** 戦艦を見せる場所（ハンガーではパネルのあいだ）。null で画面の中央 */
+  setStage(rect: { left: number; top: number; width: number; height: number } | null): void {
+    this.stage = rect && rect.width > 40 && rect.height > 40 ? { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, w: rect.width, h: rect.height } : null;
+    this.applyViewOffset();
+    this.fitDistance();
+  }
+
+  private applyViewOffset(): void {
+    const w = this.viewW;
+    const h = this.viewH;
+    const cx = this.stage ? this.stage.cx : w / 2;
+    const cy = (this.stage ? this.stage.cy : h / 2) + this.offsetY * h;
+    // 投影の中心を、ずらしたい場所へ動かす
+    this.camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 戦艦の長さが、見せる場所の幅に収まる距離 */
+  private fitDistance(): void {
+    const c = this.camera;
+    const stageW = this.stage ? this.stage.w : this.viewW;
+    const stageH = this.stage ? this.stage.h : this.viewH;
+    const vt = Math.tan((c.fov * Math.PI) / 360);
+    const ht = vt * (this.viewW / this.viewH);
+    const fracW = Math.min(1, stageW / this.viewW) * 0.8;
+    const fracH = Math.min(1, stageH / this.viewH) * 0.9;
+    const L = this.shipLength * 1.05;
+    const dW = L / (2 * ht * fracW);
+    const dH = (L * 0.6) / (2 * vt * fracH);
+    this.dist = Math.max(this.shipLength * 1.6, dW, dH);
+  }
+
+  /** 戦艦を表示する画面上の中心（ピクセル）。null なら画面の中央 */
+  private stage: { cx: number; cy: number; w: number; h: number } | null = null;
+  private viewW = 1;
+  private viewH = 1;
+  private shipLength = 20;
+  /** 上下の位置（タイトル画面ではロゴの下に置く。画面の高さに対する割合） */
   offsetY = 0;
   /** 足もとの光の輪を見せるか */
+  private lastOffsetY = 0;
   set showRing(v: boolean) {
     this.ring.visible = v;
   }
@@ -104,8 +145,10 @@ export class HangarView {
     const target = new Vector3(0, 0, 0);
     c.position.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
     c.lookAt(target);
-    if (this.offsetX) c.translateX(-this.offsetX * this.dist * 0.35);
-    if (this.offsetY) c.translateY(this.offsetY * this.dist * 0.35);
+    if (this.lastOffsetY !== this.offsetY) {
+      this.lastOffsetY = this.offsetY;
+      this.applyViewOffset();
+    }
     (this.ring.material as MeshBasicMaterial).opacity = 0.35 + Math.sin(this.time * 2) * 0.1;
     this.sky.sync(c, this.pixelRatio);
     this.post.render(dt);

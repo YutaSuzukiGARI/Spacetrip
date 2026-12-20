@@ -191,6 +191,7 @@ export class Director {
       const ship = w.spawnEnemy(s.kind, pos, heading);
       ship.wave = this.waveIndex;
       if (s.kind === 'dreadnought') w.registerBoss(ship);
+      else w.emit({ type: 'warpIn', id: ship.id, pos: ship.pos.clone(), size: ship.def?.size ?? 'S' });
     }
   }
 }

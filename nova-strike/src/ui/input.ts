@@ -53,7 +53,11 @@ export class InputManager {
       e.preventDefault();
       e.stopPropagation();
       this.lastDevice = 'touch';
-      if (key === 'dodge') this.edgeDodge = this.touchStick.x < -0.2 ? -1 : 1;
+      if (key === 'dodge') {
+        // スティックを左にたおしていれば左へ、それ以外は右へ回避
+        const st = this.touchStick;
+        this.edgeDodge = st.id >= 0 && (st.x - st.ox) / this.stickRadius < -0.2 ? -1 : 1;
+      }
       else this.touchButtons[key] = true;
       el.classList.add('down');
     };
@@ -121,10 +125,25 @@ export class InputManager {
       this.cursor.visible = true;
       this.lastDevice = 'mouse';
     } else if (e.pointerId === this.touchStick.id) {
-      this.touchStick.x = e.clientX;
-      this.touchStick.y = e.clientY;
+      const st = this.touchStick;
+      st.x = e.clientX;
+      st.y = e.clientY;
+      // 指が円の外まで行ったら、スティックの中心もついてくる（戻したときにすぐ反応する）
+      const r = this.stickRadius;
+      const dx = st.x - st.ox;
+      const dy = st.y - st.oy;
+      const d = Math.hypot(dx, dy);
+      if (d > r) {
+        st.ox = st.x - (dx / d) * r;
+        st.oy = st.y - (dy / d) * r;
+      }
     }
   };
+
+  /** 仮想スティックの半径（ピクセル）。スマホの短い辺の 16% */
+  get stickRadius(): number {
+    return Math.max(44, Math.min(window.innerWidth, window.innerHeight) * 0.16);
+  }
 
   private pointerdown = (e: PointerEvent) => {
     if (!this.enabled) return;
@@ -188,9 +207,14 @@ export class InputManager {
       sy = my * k2;
     }
     if (this.touchStick.id >= 0) {
-      const r = Math.min(window.innerWidth, window.innerHeight) * 0.16;
-      sx = Math.max(-1, Math.min(1, (this.touchStick.x - this.touchStick.ox) / r));
-      sy = Math.max(-1, Math.min(1, -(this.touchStick.y - this.touchStick.oy) / r));
+      const r = this.stickRadius;
+      const x = (this.touchStick.x - this.touchStick.ox) / r;
+      const y = -(this.touchStick.y - this.touchStick.oy) / r;
+      // 小さな遊び＋ゆるいカーブ（少しだけ倒すと細かくねらえる）
+      const len = Math.min(1, Math.hypot(x, y));
+      const k = len < 0.1 ? 0 : Math.pow((len - 0.1) / 0.9, 1.35) / Math.max(len, 1e-6);
+      sx = Math.max(-1, Math.min(1, x * k));
+      sy = Math.max(-1, Math.min(1, y * k));
     }
     inp.steerX = sx;
     inp.steerY = this.invertY ? -sy : sy;
