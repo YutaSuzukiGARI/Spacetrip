@@ -16,6 +16,15 @@ export class InputManager {
   private mouse = { x: 0, y: 0, inside: false, active: false, left: false, right: false, middle: false };
   private touchStick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
   private touchButtons = { fire: false, special: false, boost: false };
+  /**
+   * スマホでは PointerEvent ではなく TouchEvent を直接使う。
+   * アプリの中のページ（iframe）だと、指を動かした瞬間に親ページのスクロールとして横取りされ、
+   * pointercancel で操作が切れてしまうため。touchmove を preventDefault すればスクロールに取られない。
+   */
+  private readonly useTouchEvents = typeof window !== 'undefined' && 'ontouchstart' in window;
+  private buttonEls = new Map<HTMLElement, 'fire' | 'special' | 'boost' | 'dodge'>();
+  /** タッチの id → 押しているボタン */
+  private touchOnButton = new Map<number, HTMLElement>();
   private edgeDodge = 0;
   private edgeCycle = false;
   private padPrev: boolean[] = [];
@@ -45,23 +54,113 @@ export class InputManager {
       }
     });
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
+    if (this.useTouchEvents) {
+      const opt = { passive: false, capture: true } as const;
+      document.addEventListener('touchstart', this.touchstart, opt);
+      document.addEventListener('touchmove', this.touchmove, opt);
+      document.addEventListener('touchend', this.touchend, opt);
+      document.addEventListener('touchcancel', this.touchend, opt);
+      // iOS のピンチ拡大を止める
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), opt);
+    }
+  }
+
+  private pressButton(el: HTMLElement): void {
+    const key = this.buttonEls.get(el)!;
+    this.lastDevice = 'touch';
+    if (key === 'dodge') {
+      // スティックを左にたおしていれば左へ、それ以外は右へ回避
+      const st = this.touchStick;
+      this.edgeDodge = st.id >= 0 && (st.x - st.ox) / this.stickRadius < -0.2 ? -1 : 1;
+    } else this.touchButtons[key] = true;
+    el.classList.add('down');
+  }
+
+  private releaseButton(el: HTMLElement): void {
+    const key = this.buttonEls.get(el)!;
+    // 同じボタンをほかの指がまだ押していれば離さない
+    for (const other of this.touchOnButton.values()) if (other === el) return;
+    if (key !== 'dodge') this.touchButtons[key] = false;
+    el.classList.remove('down');
+  }
+
+  private touchstart = (e: TouchEvent) => {
+    if (!this.enabled) return;
+    const r = this.surface.getBoundingClientRect();
+    let handled = false;
+    for (const t of Array.from(e.changedTouches)) {
+      const target = t.target instanceof Element ? t.target : null;
+      const btn = target?.closest<HTMLElement>('.t-btn') ?? null;
+      if (btn && this.buttonEls.has(btn)) {
+        this.touchOnButton.set(t.identifier, btn);
+        this.pressButton(btn);
+        handled = true;
+        continue;
+      }
+      // ポーズなど、ふつうのボタンはクリックとして通す
+      if (target?.closest('button')) continue;
+      handled = true;
+      if (t.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) {
+        const st = this.touchStick;
+        st.id = t.identifier;
+        st.ox = st.x = t.clientX;
+        st.oy = st.y = t.clientY;
+        this.lastDevice = 'touch';
+      }
+    }
+    if (handled && e.cancelable) e.preventDefault();
+  };
+
+  private touchmove = (e: TouchEvent) => {
+    if (!this.enabled) return;
+    if (e.cancelable) e.preventDefault();
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === this.touchStick.id) this.moveStick(t.clientX, t.clientY);
+    }
+  };
+
+  private touchend = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === this.touchStick.id) this.touchStick.id = -1;
+      const btn = this.touchOnButton.get(t.identifier);
+      if (btn) {
+        this.touchOnButton.delete(t.identifier);
+        this.releaseButton(btn);
+      }
+    }
+    if (this.enabled && e.cancelable && e.type === 'touchend') {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target?.closest('button') || target.closest('.t-btn')) e.preventDefault();
+    }
+  };
+
+  private moveStick(x: number, y: number): void {
+    const st = this.touchStick;
+    st.x = x;
+    st.y = y;
+    // 指が円の外まで行ったら、スティックの中心もついてくる（戻したときにすぐ反応する）
+    const r = this.stickRadius;
+    const dx = st.x - st.ox;
+    const dy = st.y - st.oy;
+    const d = Math.hypot(dx, dy);
+    if (d > r) {
+      st.ox = st.x - (dx / d) * r;
+      st.oy = st.y - (dy / d) * r;
+    }
   }
 
   /** タッチ用のボタン（押している間 true） */
   bindTouchButton(el: HTMLElement, key: 'fire' | 'special' | 'boost' | 'dodge'): void {
+    this.buttonEls.set(el, key);
+    const skip = (e: PointerEvent) => this.useTouchEvents && e.pointerType !== 'mouse';
     const down = (e: PointerEvent) => {
+      if (skip(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      this.lastDevice = 'touch';
-      if (key === 'dodge') {
-        // スティックを左にたおしていれば左へ、それ以外は右へ回避
-        const st = this.touchStick;
-        this.edgeDodge = st.id >= 0 && (st.x - st.ox) / this.stickRadius < -0.2 ? -1 : 1;
-      }
-      else this.touchButtons[key] = true;
-      el.classList.add('down');
+      this.pressButton(el);
     };
     const up = (e: PointerEvent) => {
+      if (skip(e)) return;
       e.preventDefault();
       if (key !== 'dodge') this.touchButtons[key] = false;
       el.classList.remove('down');
@@ -124,19 +223,8 @@ export class InputManager {
       this.mouse.active = true;
       this.cursor.visible = true;
       this.lastDevice = 'mouse';
-    } else if (e.pointerId === this.touchStick.id) {
-      const st = this.touchStick;
-      st.x = e.clientX;
-      st.y = e.clientY;
-      // 指が円の外まで行ったら、スティックの中心もついてくる（戻したときにすぐ反応する）
-      const r = this.stickRadius;
-      const dx = st.x - st.ox;
-      const dy = st.y - st.oy;
-      const d = Math.hypot(dx, dy);
-      if (d > r) {
-        st.ox = st.x - (dx / d) * r;
-        st.oy = st.y - (dy / d) * r;
-      }
+    } else if (!this.useTouchEvents && e.pointerId === this.touchStick.id) {
+      this.moveStick(e.clientX, e.clientY);
     }
   };
 
@@ -159,8 +247,8 @@ export class InputManager {
         e.preventDefault();
       }
       this.lastDevice = 'mouse';
-    } else {
-      // タッチ：画面の左側でつかんだら仮想スティック
+    } else if (!this.useTouchEvents) {
+      // タッチ（TouchEvent が使えない環境）：画面の左側でつかんだら仮想スティック
       const r = this.surface.getBoundingClientRect();
       if (e.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) {
         this.touchStick.id = e.pointerId;
@@ -176,7 +264,7 @@ export class InputManager {
       if (e.button === 0) this.mouse.left = false;
       if (e.button === 2) this.mouse.right = false;
       if (e.button === 1) this.mouse.middle = false;
-    } else if (e.pointerId === this.touchStick.id) {
+    } else if (!this.useTouchEvents && e.pointerId === this.touchStick.id) {
       this.touchStick.id = -1;
     }
   };
