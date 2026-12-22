@@ -168,7 +168,7 @@ export class Overlay {
     const ctx = this.ctx;
     const st = input.touchStickState;
     const r = input.stickRadius;
-    const active = st.id >= 0;
+    const active = st.id !== null;
     const home = input.stickHome();
     const rect = this.canvas.getBoundingClientRect();
     const ox = (active ? st.ox : home.x) - rect.left;

@@ -15,12 +15,13 @@ export class InputManager {
   /** マウスの位置（画面中央が 0、短い辺の 0.35 倍で ±1） */
   private mouse = { x: 0, y: 0, inside: false, active: false, left: false, right: false, middle: false };
   /** fixed：左下の決まった場所のスティック（指をすべらせなくても、押した位置で曲がる） */
-  private touchStick = { id: -1, ox: 0, oy: 0, x: 0, y: 0, fixed: false };
+  // id が null なら未使用。iOS（Safari も Chrome も）の Touch.identifier はマイナスになることがあるので、
+  // 「0 以上なら使用中」のような大小の比較をしてはいけない
+  private touchStick: { id: number | null; ox: number; oy: number; x: number; y: number; fixed: boolean } = { id: null, ox: 0, oy: 0, x: 0, y: 0, fixed: false };
   private touchButtons = { fire: false, special: false, boost: false };
   /**
    * スマホでは PointerEvent ではなく TouchEvent を直接使う。
-   * アプリの中のページ（iframe）だと、指を動かした瞬間に親ページのスクロールとして横取りされ、
-   * pointercancel で操作が切れてしまうため。touchmove を preventDefault すればスクロールに取られない。
+   * 埋め込みページ（iframe）で、指の動きが親ページのスクロールに取られないよう touchmove を preventDefault するため。
    */
   private readonly useTouchEvents = typeof window !== 'undefined' && 'ontouchstart' in window;
   private buttonEls = new Map<HTMLElement, 'fire' | 'special' | 'boost' | 'dodge'>();
@@ -43,6 +44,9 @@ export class InputManager {
       this.keys.clear();
       this.mouse.left = this.mouse.right = false;
       this.touchButtons.fire = this.touchButtons.boost = this.touchButtons.special = false;
+      this.touchStick.id = null;
+      for (const el of this.touchOnButton.values()) el.classList.remove('down');
+      this.touchOnButton.clear();
     });
     surface.addEventListener('pointermove', this.pointermove);
     surface.addEventListener('pointerdown', this.pointerdown);
@@ -72,7 +76,7 @@ export class InputManager {
     if (key === 'dodge') {
       // スティックを左にたおしていれば左へ、それ以外は右へ回避
       const st = this.touchStick;
-      this.edgeDodge = st.id >= 0 && (st.x - st.ox) / this.stickRadius < -0.2 ? -1 : 1;
+      this.edgeDodge = st.id !== null && (st.x - st.ox) / this.stickRadius < -0.2 ? -1 : 1;
     } else this.touchButtons[key] = true;
     el.classList.add('down');
   }
@@ -87,6 +91,10 @@ export class InputManager {
 
   private touchstart = (e: TouchEvent) => {
     if (!this.enabled) return;
+    // 指で遊んでいるときは、マウスの位置で曲がらない
+    this.mouse.active = false;
+    // 終わりの通知が届かなかった指が残っていたら、スティックを空ける
+    if (!Array.from(e.touches).some((t) => t.identifier === this.touchStick.id)) this.touchStick.id = null;
     const r = this.surface.getBoundingClientRect();
     let handled = false;
     for (const t of Array.from(e.changedTouches)) {
@@ -101,7 +109,7 @@ export class InputManager {
       // ポーズなど、ふつうのボタンはクリックとして通す
       if (target?.closest('button')) continue;
       handled = true;
-      if (t.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) this.startStick(t.identifier, t.clientX, t.clientY);
+      if (t.clientX - r.left < r.width * 0.55 && this.touchStick.id === null) this.startStick(t.identifier, t.clientX, t.clientY);
     }
     if (handled && e.cancelable) e.preventDefault();
   };
@@ -116,7 +124,7 @@ export class InputManager {
 
   private touchend = (e: TouchEvent) => {
     for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier === this.touchStick.id) this.touchStick.id = -1;
+      if (t.identifier === this.touchStick.id) this.touchStick.id = null;
       const btn = this.touchOnButton.get(t.identifier);
       if (btn) {
         this.touchOnButton.delete(t.identifier);
@@ -131,8 +139,7 @@ export class InputManager {
 
   /**
    * 左下のスティックのいつもの位置（画面座標）。
-   * スマホのアプリの中では、指をすべらせるとアプリの画面操作に取られて入力が切れることがある。
-   * そのため、この近くを押したら「押した位置そのもの」でかたむける（すべらせなくても曲がれる）。
+   * この近くを押したら「押した位置そのもの」でかたむける（すべらせなくても曲がれる）。
    */
   stickHome(): { x: number; y: number } {
     const r = this.surface.getBoundingClientRect();
@@ -272,7 +279,7 @@ export class InputManager {
     } else if (!this.useTouchEvents) {
       // タッチ（TouchEvent が使えない環境）：画面の左側でつかんだら仮想スティック
       const r = this.surface.getBoundingClientRect();
-      if (e.clientX - r.left < r.width * 0.55 && this.touchStick.id < 0) this.startStick(e.pointerId, e.clientX, e.clientY);
+      if (e.clientX - r.left < r.width * 0.55 && this.touchStick.id === null) this.startStick(e.pointerId, e.clientX, e.clientY);
     }
   };
 
@@ -282,7 +289,7 @@ export class InputManager {
       if (e.button === 2) this.mouse.right = false;
       if (e.button === 1) this.mouse.middle = false;
     } else if (!this.useTouchEvents && e.pointerId === this.touchStick.id) {
-      this.touchStick.id = -1;
+      this.touchStick.id = null;
     }
   };
 
@@ -311,7 +318,7 @@ export class InputManager {
       sx = mx * k2;
       sy = my * k2;
     }
-    if (this.touchStick.id >= 0) {
+    if (this.touchStick.id !== null) {
       const r = this.stickRadius;
       const x = (this.touchStick.x - this.touchStick.ox) / r;
       const y = -(this.touchStick.y - this.touchStick.oy) / r;
@@ -341,7 +348,12 @@ export class InputManager {
   }
 
   private readGamepad(inp: PlayerInput): void {
-    const pads = navigator.getGamepads?.() ?? [];
+    let pads: (Gamepad | null)[] = [];
+    try {
+      pads = navigator.getGamepads?.() ?? [];
+    } catch {
+      return; // 埋め込みページで禁止されている環境
+    }
     for (const pad of pads) {
       if (!pad || !pad.connected) continue;
       const ax = pad.axes[0] ?? 0;

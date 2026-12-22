@@ -215,7 +215,9 @@ export class Game {
   private requestLandscape(): void {
     if (!this.touch) return;
     const el = document.documentElement as HTMLElement & { requestFullscreen?: (o?: FullscreenOptions) => Promise<void> };
-    if (document.fullscreenElement || !el.requestFullscreen) return;
+    // iPad は全画面中に指を下へすべらせると全画面が終わってしまう（スティック操作とぶつかる）ので使わない
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (ios || document.fullscreenElement || !el.requestFullscreen) return;
     el.requestFullscreen({ navigationUI: 'hide' })
       .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
       .catch(() => {});
