@@ -46,6 +46,8 @@ export class Overlay {
   private time = 0;
   private unsub: (() => void) | null = null;
   private hitMarker = 0;
+  /** 照準が閉じる動き（0〜1） */
+  private lockAnim = 0;
   /** スマホの操作（仮想スティック）を表示するか */
   touchUI = false;
   private killMarker = 0;
@@ -224,22 +226,26 @@ export class Overlay {
     const y = _q.y;
     const w = world.weapons;
     const hit = this.hitMarker > 0;
-    const color = w.overheated > 0 ? '#ff5a4a' : '#bff6ff';
+    // リピーター：ねらいが付くと照準が金色になって閉じる（いま撃てば当たる合図）
+    const locked = w.overheated <= 0 && w.aimLock(world) !== null;
+    this.lockAnim += ((locked ? 1 : 0) - this.lockAnim) * 0.35;
+    const color = w.overheated > 0 ? '#ff5a4a' : locked ? '#ffd84a' : '#bff6ff';
 
     ctx.save();
     ctx.translate(x, y);
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
-    ctx.shadowColor = '#38e8ff';
+    ctx.shadowColor = locked ? '#ffb02a' : '#38e8ff';
     ctx.shadowBlur = 8;
     const r = 16;
+    const gap = r - this.lockAnim * 7;
     // 十字の切れ目
     for (let i = 0; i < 4; i++) {
       ctx.save();
       ctx.rotate((i * Math.PI) / 2);
       ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(r + 9, 0);
+      ctx.moveTo(gap, 0);
+      ctx.lineTo(gap + 9, 0);
       ctx.stroke();
       ctx.restore();
     }

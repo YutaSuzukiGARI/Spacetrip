@@ -52,9 +52,17 @@ export function resolveTarget(world: World, ref: TargetRef | null, out?: Vector3
   return true;
 }
 
+/** 近い目標へ広げるときの円すいの上限（ラジアン） */
+const NEAR_CONE_MAX = 0.4;
+
+export function coneAt(cone: number, nearRadius: number, dist: number): number {
+  return nearRadius > 0 ? Math.max(cone, Math.min(NEAR_CONE_MAX, cone + Math.atan(nearRadius / dist))) : cone;
+}
+
 /**
  * 視線（origin から dir）にいちばん近い目標。cone はラジアンの半角。
  * 角度のずれ・距離・優先度で点数をつける。
+ * nearRadius（m）を渡すと、近い目標ほど円すいが広がる（上限 NEAR_CONE_MAX）。
  */
 export function findTargetInCone(
   world: World,
@@ -63,19 +71,19 @@ export function findTargetInCone(
   cone: number,
   maxRange: number,
   exclude?: (c: Candidate) => boolean,
+  nearRadius = 0,
 ): Candidate | null {
   let best: Candidate | null = null;
   let bestScore = Infinity;
-  const cosCone = Math.cos(cone);
   forEachCandidate(world, (c) => {
     if (exclude?.(c)) return;
     _d.subVectors(c.pos, origin);
     const dist = _d.length();
     if (dist > maxRange || dist < 1) return;
-    const cos = _d.dot(dir) / dist;
-    if (cos < cosCone) return;
-    const ang = Math.acos(Math.min(1, cos));
-    const score = (ang / Math.max(cone, 1e-3) + (dist / maxRange) * 0.35) / c.priority;
+    const limit = coneAt(cone, nearRadius, dist);
+    const ang = Math.acos(Math.max(-1, Math.min(1, _d.dot(dir) / dist)));
+    if (ang > limit) return;
+    const score = (ang / Math.max(limit, 1e-3) + (dist / maxRange) * 0.35) / c.priority;
     if (score < bestScore) {
       bestScore = score;
       best = c;

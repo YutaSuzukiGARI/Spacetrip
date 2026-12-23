@@ -17,7 +17,7 @@ import type { GameEvent, Team } from './events';
 import { emptyInput, PlayerFlight, type PlayerInput } from './flight';
 import { computeShipStats } from './loadout';
 import { Scoring } from './scoring';
-import { findTargetInCone, forEachCandidate, refOf, resolveTarget } from './targeting';
+import { coneAt, findTargetInCone, forEachCandidate, refOf, resolveTarget } from './targeting';
 import { PlayerWeapons } from './weapons';
 
 export interface WorldOptions {
@@ -172,15 +172,17 @@ export class World {
    * ねらいアシスト：照準の近くに敵がいれば、その未来位置へ向けた方向を out に入れる。
    * いなければ fwd のまま。
    */
-  aimDirection(origin: Vector3, fwd: Vector3, speed: number, range: number, out: Vector3): TargetRef | null {
+  aimDirection(origin: Vector3, fwd: Vector3, speed: number, range: number, out: Vector3, weaponAssist = 0, nearAssist = 0): TargetRef | null {
     out.copy(fwd);
-    const cone = (this.difficulty.aimAssist + this.extraAimAssist) * DEG;
-    if (cone <= 0) return null;
-    const c = findTargetInCone(this, origin, fwd, cone, range * 1.1);
+    const base = this.difficulty.aimAssist + this.extraAimAssist;
+    // エースをマウスやパッドで遊ぶときは、アシストなし（腕だけで当てる）
+    if (base <= 0) return null;
+    const cone = (base + weaponAssist) * DEG;
+    const c = findTargetInCone(this, origin, fwd, cone, range * 1.1, undefined, nearAssist);
     if (!c) return null;
     leadPoint(origin, this.player.vel, c.pos, c.ship.vel, speed, _lead);
     _a.subVectors(_lead, origin).normalize();
-    if (angleBetween(_a, fwd) <= cone * 1.3) out.copy(_a);
+    if (angleBetween(_a, fwd) <= coneAt(cone, nearAssist, origin.distanceTo(c.pos)) * 1.3) out.copy(_a);
     return refOf(c);
   }
 
@@ -346,7 +348,10 @@ export class World {
       pr.prev.copy(pr.pos);
       pr.age += dt;
       pr.life -= dt;
-      if (pr.turnRate > 0) this.home(pr, dt);
+      if (pr.turnRate > 0) {
+        if (pr.kind === 'bolt') this.trackBolt(pr, dt);
+        else this.home(pr, dt);
+      }
       pr.pos.addScaledVector(pr.vel, dt);
 
       let hitShip: Ship | null = null;
@@ -391,6 +396,25 @@ export class World {
         }
       }
     }
+  }
+
+  /** レーザー弾：ねらった敵の動きに合わせて少しだけ曲がる。ほかの敵へは移らず、通りすぎたら追わない */
+  private trackBolt(pr: Projectile, dt: number): void {
+    if (!resolveTarget(this, { shipId: pr.targetId, sub: pr.targetSub }, _a)) {
+      pr.turnRate = 0;
+      return;
+    }
+    const speed = pr.vel.length();
+    _b.subVectors(_a, pr.pos);
+    if (_b.dot(pr.vel) <= 0) {
+      pr.turnRate = 0;
+      return;
+    }
+    _b.addScaledVector(this.shipById.get(pr.targetId)!.vel, _b.length() / speed).normalize();
+    _c.copy(pr.vel).divideScalar(speed);
+    const ang = _c.angleTo(_b);
+    if (ang > 1e-4) _c.lerp(_b, Math.min(1, (pr.turnRate * dt) / ang)).normalize();
+    pr.vel.copy(_c).multiplyScalar(speed);
   }
 
   /** 追尾弾：目標の未来位置へ曲がる。目標を失ったら前方の別の敵を探す */

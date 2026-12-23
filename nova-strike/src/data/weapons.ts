@@ -21,6 +21,14 @@ export interface RepeaterDef extends WeaponBase {
   coolRate: number;
   overheatTime: number;
   spread: number;
+  /** 弾の当たりの太さ（m） */
+  boltRadius: number;
+  /** ねらいアシストの上乗せ（度） */
+  assist: number;
+  /** 近い敵はすぐ照準から外れるので、照準からこの距離（m）以内を通る敵もねらう */
+  nearAssist: number;
+  /** ねらった敵へ弾が曲がる速さ（ラジアン/秒）。よける敵にも当たるように */
+  homing: number;
 }
 
 export interface BeamDef extends WeaponBase {
@@ -86,12 +94,16 @@ export const PRIMARIES: Record<PrimaryId, PrimaryDef> = {
     rating: { power: 4, rate: 9, range: 7 },
     rate: 14,
     damage: 6,
-    speed: 950,
-    range: 1150,
+    speed: 1500,
+    range: 1650,
     heatPerShot: 0.022,
     coolRate: 0.38,
     overheatTime: 1.5,
-    spread: 0.35 * DEG,
+    spread: 0.3 * DEG,
+    boltRadius: 3,
+    assist: 3,
+    nearAssist: 45,
+    homing: 0.9,
   },
   beam: {
     id: 'beam',

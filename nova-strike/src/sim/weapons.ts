@@ -65,6 +65,13 @@ export class PlayerWeapons {
     return this.secCharges >= this.secondary.charges ? 1 : this.secTimer / this.secondary.recharge;
   }
 
+  /** いま撃つと弾が向かう敵（リピーターの照準の表示用）。いなければ null */
+  aimLock(world: World): TargetRef | null {
+    const w = this.primary;
+    if (w.kind !== 'repeater' || !world.player.alive) return null;
+    return world.aimDirection(world.player.pos, forwardOf(world.player.quat, _fwd), w.speed, w.range, _dir, w.assist, w.nearAssist);
+  }
+
   update(world: World, input: PlayerInput, dt: number): void {
     const ship = world.player;
     if (!ship.alive) return;
@@ -82,7 +89,7 @@ export class PlayerWeapons {
         } else {
           this.heat = Math.max(0, this.heat - w.coolRate * dt * (fire ? 0.35 : 1));
           while (fire && this.cooldown <= 0 && this.overheated <= 0) {
-            this.fireBolt(world, w.speed, w.range, w.damage, w.spread, 'bolt', 'repeater', 1.2);
+            this.fireBolt(world, w.speed, w.range, w.damage, w.spread, 'bolt', 'repeater', w.boltRadius, w);
             this.cooldown += 1 / w.rate;
             this.heat += w.heatPerShot;
             if (this.heat >= 1) {
@@ -194,12 +201,18 @@ export class PlayerWeapons {
     kind: 'bolt' | 'tap',
     weapon: 'repeater' | 'beamTap',
     radius: number,
+    guide?: { assist: number; nearAssist: number; homing: number },
   ): void {
     this.nextMuzzle(world, _muzzle);
-    world.aimDirection(_muzzle, _fwd, speed, range, _dir);
+    const ref = world.aimDirection(_muzzle, _fwd, speed, range, _dir, guide?.assist, guide?.nearAssist);
     if (spread > 0) randomInCone(_dir.clone(), spread, world.rng.next(), world.rng.next(), _dir);
     const p = this.spawnBolt(world, _muzzle, _dir, speed, range, damage, kind);
     p.radius = radius;
+    if (ref && guide) {
+      p.targetId = ref.shipId;
+      p.targetSub = ref.sub;
+      p.turnRate = guide.homing;
+    }
     world.scoring.shots += 1;
     world.emit({ type: 'fire', weapon, pos: _muzzle.clone(), dir: _dir.clone(), team: 'player', ownerId: world.player.id, color: world.glowColor });
   }

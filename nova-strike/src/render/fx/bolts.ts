@@ -92,8 +92,8 @@ export class BoltRenderer {
         case 'pellet': {
           if (nb >= this.cap) break;
           const player = pr.team === 'player';
-          const len = pr.kind === 'pellet' ? 9 : pr.kind === 'tap' ? 22 : player ? 20 : 14;
-          const w = pr.kind === 'tap' ? 1.6 : pr.kind === 'pellet' ? 1.0 : player ? 0.75 : 0.9;
+          const len = pr.kind === 'pellet' ? 9 : pr.kind === 'tap' ? 22 : player ? 30 : 14;
+          const w = pr.kind === 'tap' ? 1.6 : pr.kind === 'pellet' ? 1.0 : player ? 0.95 : 0.9;
           // 発射直後は短く（銃口から伸びる）
           const grow = Math.min(1, pr.age * 30 + 0.2);
           _s.set(w, w, len * grow);
