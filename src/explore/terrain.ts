@@ -26,7 +26,7 @@ import { fbm, mulberry32, ridged } from '../scene/noise';
 import { boulderGeometry } from '../scene/ryugu';
 import { RYUGU_SITE_R, ryuguAlbedo, ryuguHeight } from '../scene/ryuguShape';
 
-export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' | 'ryugu';
+export type TerrainKind = 'venus' | 'mars' | 'earth' | 'moon' | 'mercury' | 'titan' | 'ryugu' | 'pluto';
 
 /** 歩いて行ける範囲 [km] */
 export const WALK_RADIUS = 0.55;
@@ -126,6 +126,38 @@ function field(kind: TerrainKind): CraterField {
   return f;
 }
 
+/**
+ * 冥王星の「スプートニク平原」の セル（こおった窒素が ゆっくり かきまぜられて できる、
+ * はば 20km ほどの 多角形）の さかいめまでの きょり [km]。
+ * 着陸地点（原点）は セルの まんなかに なるようにする。
+ */
+export function plutoCellEdge(x: number, z: number): number {
+  const S = 18;
+  const gx = x / S + 0.5;
+  const gz = z / S + 0.5;
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  let d1 = 9;
+  let d2 = 9;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const cx = ix + i;
+      const cz = iz + j;
+      let h = Math.imul(cx * 73856093, 1) ^ Math.imul(cz * 19349663, 1);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      const center = cx === 0 && cz === 0;
+      const fx = center ? 0.5 : 0.15 + 0.7 * (((h >>> 8) & 1023) / 1023);
+      const fz = center ? 0.5 : 0.15 + 0.7 * (((h >>> 18) & 1023) / 1023);
+      const d = Math.hypot(cx + fx - gx, cz + fz - gz);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+      } else if (d < d2) d2 = d;
+    }
+  }
+  return ((d2 - d1) / 2) * S;
+}
+
 /** 地形の高さ [km]（丸みは含まない） */
 function rawHeight(kind: TerrainKind, x: number, z: number): number {
   const r = Math.hypot(x, z);
@@ -188,6 +220,18 @@ function rawHeight(kind: TerrainKind, x: number, z: number): number {
       h += 0.0007 * (fbm(x / 0.014, 3.1, z / 0.014, 3, 82) - 0.5);
       return h;
     }
+    case 'pluto': {
+      // スプートニク平原：こおった窒素の なめらかな 平原。セルの さかいめは みぞに なる
+      let h = 0.006 * flat * (fbm(x / 3, 0.4, z / 3, 3, 91) - 0.5);
+      h += 0.0003 * (fbm(x / 0.006, 1.4, z / 0.006, 3, 92) - 0.5);
+      h -= 0.07 * Math.exp(-Math.pow(plutoCellEdge(x, z) / 0.9, 2));
+      // 窒素が 気体に なって できた 小さな くぼみ
+      h -= 0.012 * smooth(0.62, 0.75, fbm(x / 0.35, 3.3, z / 0.35, 2, 94)) * smooth(0.5, 2, r);
+      // 前の ほう（北）に、水の氷の ブロックが あつまった 山なみ（窒素の氷に うかんでいる）
+      const dm = x * 0.35 + z * 0.94;
+      h += smooth(26, 38, dm) * 3.2 * Math.pow(ridged(x / 9, 4.4, z / 9, 4, 95), 1.6);
+      return h;
+    }
     case 'earth': {
       // 草原と なだらかな丘、とおくに富士山
       let h = 0.12 * flat * (fbm(x / 6, 0.2, z / 6, 4, 51) - 0.5);
@@ -240,6 +284,7 @@ const PALETTE: Record<TerrainKind, Palette> = {
   earth: { low: '#4f7a34', high: '#7a9a46', dark: '#3a5a26', rock: '#7a756c' },
   titan: { low: '#8a6236', high: '#a87c48', dark: '#54381e', rock: '#e0d4c0' },
   ryugu: { low: '#3e3c3a', high: '#4a4846', dark: '#2a2928', rock: '#ffffff' },
+  pluto: { low: '#eee5dc', high: '#fbf7f2', dark: '#dccbbb', rock: '#e4ddd4' },
 };
 
 function vertexColor(kind: TerrainKind, x: number, z: number, y: number, slope: number, out: Color): void {
@@ -265,6 +310,11 @@ function vertexColor(kind: TerrainKind, x: number, z: number, y: number, slope: 
     out.lerp(new Color('#f4f6fa'), smooth(2.4, 2.9, y + (n - 0.5) * 0.4));
   }
   if (kind === 'moon') out.lerp(new Color('#4e4e4e'), smooth(0.58, 0.7, fbm(x / 40, 7.7, z / 40, 3, 63)) * 0.5);
+  if (kind === 'pluto') {
+    // セルの さかいめは すこし よごれた色。山は 赤茶色（ソリンという ちりが つもる）
+    out.lerp(new Color('#cbb39c'), Math.exp(-Math.pow(plutoCellEdge(x, z) / 1.4, 2)) * 0.7);
+    out.lerp(new Color('#9a7a62'), smooth(0.25, 0.9, y) * (0.55 + 0.35 * smooth(0.1, 0.5, slope)));
+  }
 }
 
 export interface TerrainBuild {
@@ -431,7 +481,7 @@ export function buildTerrain(kind: TerrainKind, planetRadius: number, lowDetail:
     p.setXYZ(i, x * s, y * s * 0.65, z * s);
   }
   rockGeo.computeVertexNormals();
-  const rockCount = kind === 'earth' ? 60 : kind === 'titan' ? (lowDetail ? 260 : 420) : ryugu ? (lowDetail ? 520 : 900) : lowDetail ? 180 : 320;
+  const rockCount = kind === 'earth' ? 60 : kind === 'pluto' ? 50 : kind === 'titan' ? (lowDetail ? 260 : 420) : ryugu ? (lowDetail ? 520 : 900) : lowDetail ? 180 : 320;
   const rocks = new InstancedMesh(ryugu ? boulderGeometry(5) : rockGeo, new MeshStandardMaterial({ color: new Color(PALETTE[kind].rock), roughness: 1 }), rockCount);
   for (let i = 0; i < rockCount; i++) {
     if (ryugu) {

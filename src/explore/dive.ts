@@ -24,6 +24,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Object3D,
   PerspectiveCamera,
   PlaneGeometry,
   PointLight,
@@ -52,10 +53,12 @@ import { autoCollapse, toggleOnTap } from '../ui/collapse';
 import { ruby } from '../ui/ruby';
 import { Astronaut, type AstroState } from './astronaut';
 import { DiveAudio } from './diveAudio';
-import { atmosphereAt, diveStateAt, envAt, plasmaAt, type DiveDef, type DiveState } from './dives';
+import { atmosphereAt, diveStateAt, envAt, plasmaAt, povLook, type DiveDef, type DiveState } from './dives';
 import { SunExtras, sunSurfaceMaterial } from './sunDive';
 import { WALK_RADIUS, buildTerrain } from './terrain';
 import { buildRyugu } from '../scene/ryugu';
+import { planetMaterial, setPlanetMap, setPlanetRoughness, updatePlanetMaterial } from './planetLook';
+import { CloudVolume, isVolumetric, type CloudFrame } from './cloudVolume';
 import { ShadowMesh } from 'three/examples/jsm/objects/ShadowMesh.js';
 
 const UP = new Vector3(0, 1, 0);
@@ -143,6 +146,27 @@ export function speedText(kms: number): string {
   if (kms < 0.001) return `{秒速|びょうそく} ${fmt(kms * 100_000)} cm`;
   if (kms >= 1) return `{秒速|びょうそく} ${fmt(kms, kms < 10 ? 1 : 0)} km`;
   return `{時速|じそく} ${fmt(kms * 3600)} km`;
+}
+
+/** 動画のような まんなかの数字：「雲まで 6,000 km」 */
+export function countText(def: DiveDef, alt: number): string {
+  const dist = (km: number) => {
+    const a = Math.max(0, km);
+    if (a >= 100_000) return `${jpNum(a)} km`;
+    if (a >= 10) return `${fmt(a)} km`;
+    if (a >= 1) return `${fmt(a, 1)} km`;
+    const m = a * 1000;
+    return `${fmt(m, m < 10 ? 1 : 0)} m`;
+  };
+  if (def.datum === 'ground') return `{地面|じめん}まで ${dist(alt - PELVIS)}`;
+  const name = def.datum === 'star' ? '{表面|ひょうめん}' : '{雲|くも}';
+  return alt >= 0 ? `${name}まで ${dist(alt)}` : `${name}の {下|した} ${dist(-alt)}`;
+}
+
+/** 時速（動画のように km/h で） */
+export function kmhText(kms: number): string {
+  const v = kms * 3600;
+  return `{時速|じそく} ${v >= 100_000 ? jpNum(v) : fmt(v, v < 10 ? 1 : 0)} km`;
 }
 
 export function elapsedText(sec: number): string {
@@ -483,6 +507,13 @@ export class DiveScene {
   private astronaut = new Astronaut();
   /** 地面に落ちる宇宙飛行士の影（太陽の向きに合わせて地面に投影） */
   private shadows: ShadowMesh[] = [];
+  /** 影のもとの部品（かくした部品の影は出さない） */
+  private shadowSrc: Mesh[] = [];
+  /** じぶんの目で 見る（足ごしに 下を見る）か、うしろから 見るか */
+  private firstPerson = true;
+  private povShown = false;
+  private lastLine = -2;
+  private lineAge = 99;
   private shadowPlane = new Plane(new Vector3(0, 1, 0), 0);
   private sunPos4 = new Vector4();
   private shadowSunI = 0;
@@ -497,6 +528,14 @@ export class DiveScene {
   /** タイタンのメタンの湖 [x, z, 半径, 湖面の高さ] */
   private lakes: Array<readonly [number, number, number, number]> = [];
   private atmo: Mesh<SphereGeometry, ShaderMaterial> | null = null;
+  /** 足の下の星の表面（planetLook.ts） */
+  private planetLook: ShaderMaterial | null = null;
+  private planetSun = new Color();
+  private planetAmb = new Color();
+  /** 立体の雲（cloudVolume.ts） */
+  private volume: CloudVolume | null = null;
+  private volumeOn = false;
+  private cloudFrame: CloudFrame | null = null;
   private rings: Mesh<RingGeometry, MeshBasicMaterial> | null = null;
   private terrain: Group | null = null;
   private terrainSample: ((x: number, z: number) => number) | null = null;
@@ -577,6 +616,7 @@ export class DiveScene {
       const sh = new ShadowMesh(m);
       sh.renderOrder = 1;
       this.shadows.push(sh);
+      this.shadowSrc.push(m);
       this.scene.add(sh);
     }
     this.plasma.scale.set(1, 1.35, 1);
@@ -649,6 +689,8 @@ export class DiveScene {
       $('dv-sound').textContent = this.audio.muted ? '🔇' : '🔊';
     });
     $('dv-inside').addEventListener('click', () => this.host?.onInside?.());
+    $('dv-view').addEventListener('click', () => this.setView(!this.firstPerson));
+    this.setView(true);
     $('dv-walk').addEventListener('click', () => this.startWalk());
     $('dv-walk2').addEventListener('click', () => this.startWalk());
     this.bindWalkControls();
@@ -662,6 +704,7 @@ export class DiveScene {
     if (!this.renderer) {
       this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, logarithmicDepthBuffer: true });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowDetail ? 1.25 : 1.75));
+      this.volume = new CloudVolume(this.lowDetail);
     }
     return this.renderer;
   }
@@ -708,10 +751,21 @@ export class DiveScene {
     this.pitchOffset = 0;
     this.lastKey = -1;
     this.lastCaption = -2;
+    this.lastLine = -2;
+    this.lineAge = 99;
     this.landedSound = false;
     this.prevAlt = this.def ? diveStateAt(this.def, 0).alt : 0;
     $('dv-end').hidden = true;
     this.setPlaying(true);
+  }
+
+  /** じぶんの目 ⇄ うしろから */
+  private setView(first: boolean): void {
+    this.firstPerson = first;
+    this.pitchOffset = 0;
+    const b = $('dv-view');
+    b.innerHTML = first ? '🎥<span> うしろから</span>' : '👀<span> じぶんの<ruby>目<rt>め</rt></ruby></span>';
+    b.setAttribute('aria-label', first ? 'うしろから 見る' : 'じぶんの 目で 見る');
   }
 
   private setPlaying(p: boolean): void {
@@ -733,6 +787,7 @@ export class DiveScene {
   private build(def: DiveDef): void {
     for (const o of [this.planet, this.atmo, this.rings, this.terrain, this.deck, this.footprints, this.cloudShell, this.sunExtras?.group]) if (o) this.world.remove(o);
     this.sunExtras = null;
+    this.planetLook = null;
     this.lakes = [];
     // 太陽は とても大きいので、遠くまで描く
     this.camera.far = def.datum === 'star' ? 3e7 : 2e6;
@@ -753,6 +808,8 @@ export class DiveScene {
     const lat = (def.latitudeDeg * Math.PI) / 180;
     const localPole = new Vector3(0, Math.sin(lat), -Math.cos(lat));
     const orient = new Quaternion().setFromUnitVectors(UP, localPole);
+    // 地図の 横いち siteU が 足もとに くるように、星を 北極の まわりに まわす
+    if (def.siteU !== undefined) orient.multiply(new Quaternion().setFromAxisAngle(UP, Math.PI / 2 - 2 * Math.PI * def.siteU));
 
     const R = def.radiusKm;
     if (def.datum === 'star') {
@@ -780,13 +837,12 @@ export class DiveScene {
         mat.needsUpdate = true;
       });
     } else {
-      const mat = new MeshStandardMaterial({ color: new Color(body.color), roughness: 1 });
+      // 足の下の星：近づいても ぼやけないように、こまかい もようを たす
+      const mat = planetMaterial(def.id, body.color, R);
       this.planet = new Mesh(new SphereGeometry(R, 256, 128), mat);
-      this.textures.get(def.texture).then((t) => {
-        mat.map = t;
-        mat.color.set(0xffffff);
-        mat.needsUpdate = true;
-      });
+      this.textures.get(def.texture).then((t) => setPlanetMap(mat, t));
+      if (def.id === 'earth') this.textures.get('earth-rough').then((t) => setPlanetRoughness(mat, t));
+      this.planetLook = mat;
     }
     this.planet.position.set(0, -R, 0);
     this.planet.quaternion.copy(orient);
@@ -863,10 +919,10 @@ export class DiveScene {
       this.world.add(tb.group);
       // 足あと（砂やほこりの地面だけ）
       const kind = def.terrain.kind;
-      if (kind === 'moon' || kind === 'mars' || kind === 'mercury' || kind === 'titan' || kind === 'ryugu') {
+      if (kind === 'moon' || kind === 'mars' || kind === 'mercury' || kind === 'titan' || kind === 'ryugu' || kind === 'pluto') {
         const fg = new PlaneGeometry(0.00011, 0.00029);
         fg.rotateX(-Math.PI / 2);
-        const col = kind === 'moon' ? '#4c4c4a' : kind === 'mars' ? '#6a3220' : kind === 'titan' ? '#4a3420' : kind === 'ryugu' ? '#1e1d1c' : '#46403a';
+        const col = kind === 'moon' ? '#4c4c4a' : kind === 'mars' ? '#6a3220' : kind === 'titan' ? '#4a3420' : kind === 'ryugu' ? '#1e1d1c' : kind === 'pluto' ? '#c2b4a6' : '#46403a';
         const fm = new MeshStandardMaterial({ color: col, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         this.footprints = new InstancedMesh(fg, fm, 400);
         this.footprints.count = 0;
@@ -875,10 +931,14 @@ export class DiveScene {
       }
     }
 
-    // 雲の海（いちばん上の雲の層）
+    // 立体の雲
+    this.volumeOn = this.volume?.setDive(def) ?? false;
+    const flat = (layer: (typeof def.clouds)[number]) => !(this.volumeOn && isVolumetric(layer));
+
+    // 雲の海（いちばん上の雲の層。立体の雲で かけない ぶあつい もやのとき）
     this.deck = null;
     const topLayer = def.clouds[0];
-    if (topLayer && topLayer.amount >= 0.8 && def.datum !== 'star') {
+    if (topLayer && topLayer.amount >= 0.8 && def.datum !== 'star' && flat(topLayer)) {
       const dm = deckMaterial(deckTexture(topLayer.color, topLayer.shade), R);
       const dgeo = new CircleGeometry(6000, 160, 0, Math.PI * 2);
       dgeo.rotateX(-Math.PI / 2);
@@ -895,6 +955,7 @@ export class DiveScene {
     this.sprites = [];
     const base = this.lowDetail ? 230 : 420;
     def.clouds.forEach((layer, li) => {
+      if (!flat(layer)) return;
       const n = Math.round(base * layer.amount);
       for (let i = 0; i < n; i++) {
         const size = 0.12 * Math.pow(18 / 0.12, Math.pow(rnd(), 0.7));
@@ -1028,6 +1089,12 @@ export class DiveScene {
     }
     if (this.cloudShell) this.cloudShell.visible = st.alt > 12;
     if (this.planet && star) (this.planet.material as ShaderMaterial).uniforms.uTime.value = this.time;
+    if (this.planetLook) {
+      // three.js の MeshStandardMaterial と おなじ明るさ（光 ÷ π）。夜の がわは 暗く
+      this.planetSun.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI);
+      this.planetAmb.copy(this.hemi.color).multiplyScalar((this.hemi.intensity * 0.25) / Math.PI);
+      updatePlanetMaterial(this.planetLook, this.sunDir, this.planetSun, this.planetAmb, this.time);
+    }
     this.sunExtras?.update(this.time, st.alt);
     if (this.atmo) {
       this.atmo.visible = st.alt > 150 && !star;
@@ -1059,6 +1126,14 @@ export class DiveScene {
     this.flashLight.intensity = this.flash * 6;
 
     // ── 宇宙飛行士
+    // じぶんの目で 見るのは おちている あいだだけ（着陸したら うしろから）
+    const pov = this.firstPerson && !this.walking && !st.land;
+    if (pov !== this.povShown) {
+      this.povShown = pov;
+      this.astronaut.setFirstPerson(pov);
+      this.pitchOffset = 0;
+    }
+    this.lineAge += dt;
     const heat = Math.min(1, plasma * 0.8 + env.glow * 0.9);
     const windiness = st.land ? 0.05 : Math.min(1, 0.25 + plasma + inCloud * 0.4);
     this.wind += (windiness - this.wind) * (1 - Math.exp(-dt * 2));
@@ -1074,8 +1149,10 @@ export class DiveScene {
       this.astronaut.update(dt, this.time, state, false, W.escape === 2, W.flying ? 0.15 : 0.03, 0, { phase: W.phase, amount: W.flying ? 0 : stride }, beat);
       this.astronaut.root.rotation.y = W.heading;
     } else {
-      const state: AstroState = st.land ? 'stand' : st.chute ? 'hang' : 'dive';
+      const state: AstroState = st.land ? 'stand' : pov ? 'pov' : st.chute ? 'hang' : 'dive';
       this.astronaut.update(dt, this.time, state, st.chute, st.jet, this.wind, heat);
+      // じぶんの目のときは、見まわすと からだも いっしょに回る（足が いつも 画面の下に）
+      this.astronaut.root.rotation.y = pov ? this.yaw : 0;
     }
 
     // 大気圏突入の光
@@ -1095,6 +1172,69 @@ export class DiveScene {
     const el = (Math.max(-75, Math.min(85, basePitch + this.pitchOffset)) * Math.PI) / 180;
     const az = Math.PI + this.yaw;
     const shake = (plasma * (star ? 0.0015 : 0.004) + inCloud * (star ? 0.0002 : 0.0006) + (st.jet ? 0.0006 : 0)) * (this.playing ? 1 : 0);
+    if (pov) this.povCamera(def, st, shake);
+    else this.chaseCamera(st, alt, px, pz, small, dist, el, az, shake);
+
+    this.updateClouds(def, st, env, sunI, inCloud, px, pz);
+    this.updateStreaks(def, dt, fallRate, plasma, inCloud, st);
+
+    // ── 画面サイズ
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const pr = r.getPixelRatio();
+    if (w && h && (this.canvas.width !== Math.floor(w * pr) || this.canvas.height !== Math.floor(h * pr))) {
+      r.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.fov = w / h < 1 ? 78 : 62;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.updateMatrixWorld();
+    this.updateShadow(st.sunElev, alt, px, pz);
+    r.render(scene, this.camera);
+    if (this.volumeOn && this.volume) {
+      const fade = this.volume.activeAt(alt);
+      if (fade > 0.001) {
+        const f = (this.cloudFrame ??= {
+          camera: this.camera, near: 0, camAlt: 0, px: 0, pz: 0, sunDir: this.sunDir,
+          sunCol: new Color(), ambTop: new Color(), ambBot: new Color(), fogCol: new Color(),
+          fogDen: 0, flashPos: this.flashLight.position, flash: 0, time: 0, fade: 0,
+        });
+        f.near = pov ? 0.0025 : dist + 0.004;
+        f.camAlt = alt;
+        f.px = px;
+        f.pz = pz;
+        f.sunCol.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.42);
+        f.ambTop.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.42);
+        f.ambBot.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity * 0.3);
+        f.fogCol.copy(fogCol);
+        f.fogDen = env.fogDensity * 0.3;
+        f.flash = this.flash;
+        f.time = this.time;
+        f.fade = fade;
+        this.volume.render(r, f);
+      }
+    }
+
+    // ── 音
+    this.audio.update(Math.min(1, 0.1 + plasma + inCloud * 0.35 + (st.land ? 0 : 0.15) + (st.jet ? 0.3 : 0)), Math.min(1, plasma * 0.8 + inCloud * 0.3), Math.min(1, plasma * 0.9 + env.glow * 0.5 + (st.jet ? 0.5 : 0)));
+    if (st.land && !this.landedSound && !this.walking) {
+      this.landedSound = true;
+      this.audio.thud();
+    }
+
+    // ── 画面の表示
+    $('dv-plasma').style.opacity = String(plasma * 0.85);
+    $('dv-flash').style.opacity = String(Math.min(0.55, this.flash * 0.5));
+    $('dv-heat').style.opacity = String(env.glow * (def.datum === 'star' ? 0.25 : 0.7));
+    this.hudTimer -= dt;
+    if (this.hudTimer <= 0) {
+      this.hudTimer = 0.08;
+      this.updateHud(def, st);
+    }
+  }
+
+  /** うしろから 宇宙飛行士を 見る カメラ */
+  private chaseCamera(st: DiveState, alt: number, px: number, pz: number, small: boolean, dist: number, el: number, az: number, shake: number): void {
     this.camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
     this.camera.position.x += (Math.random() - 0.5) * shake * dist * 10;
     this.camera.position.y += (Math.random() - 0.5) * shake * dist * 10;
@@ -1113,40 +1253,20 @@ export class DiveScene {
     }
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(0, lookY, 0);
+  }
 
-    this.updateClouds(def, st, env, sunI, inCloud, px, pz);
-    this.updateStreaks(def, dt, fallRate, plasma, inCloud, st);
-
-    // ── 画面サイズ
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
-    const pr = r.getPixelRatio();
-    if (w && h && (this.canvas.width !== Math.floor(w * pr) || this.canvas.height !== Math.floor(h * pr))) {
-      r.setSize(w, h, false);
-      this.camera.aspect = w / h;
-      this.camera.fov = w / h < 1 ? 78 : 62;
-      this.camera.updateProjectionMatrix();
-    }
-    this.camera.updateMatrixWorld();
-    this.updateShadow(st.sunElev, alt, px, pz);
-    r.render(scene, this.camera);
-
-    // ── 音
-    this.audio.update(Math.min(1, 0.1 + plasma + inCloud * 0.35 + (st.land ? 0 : 0.15) + (st.jet ? 0.3 : 0)), Math.min(1, plasma * 0.8 + inCloud * 0.3), Math.min(1, plasma * 0.9 + env.glow * 0.5 + (st.jet ? 0.5 : 0)));
-    if (st.land && !this.landedSound && !this.walking) {
-      this.landedSound = true;
-      this.audio.thud();
-    }
-
-    // ── 画面の表示
-    $('dv-plasma').style.opacity = String(plasma * 0.85);
-    $('dv-flash').style.opacity = String(Math.min(0.55, this.flash * 0.5));
-    $('dv-heat').style.opacity = String(env.glow * (def.datum === 'star' ? 0.25 : 0.7));
-    this.hudTimer -= dt;
-    if (this.hudTimer <= 0) {
-      this.hudTimer = 0.08;
-      this.updateHud(def, st);
-    }
+  /** じぶんの目：胸の前から、じぶんの 足と くつごしに 下を見る */
+  private povCamera(def: DiveDef, st: DiveState, shake: number): void {
+    const deg = Math.PI / 180;
+    const look = Math.max(8, Math.min(90, povLook(def, st.alt) + this.pitchOffset));
+    const l = (look + (Math.random() - 0.5) * shake * 300) * deg;
+    const yaw = this.yaw + (Math.random() - 0.5) * shake * 4;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const cam = this.camera;
+    cam.position.set(fx * 0.00035, 0.00045, fz * 0.00035);
+    cam.up.set(fx * Math.sin(l), Math.cos(l), fz * Math.sin(l));
+    cam.lookAt(cam.position.x + fx * Math.cos(l), cam.position.y - Math.sin(l), cam.position.z + fz * Math.cos(l));
   }
 
   // ───────────────────────── 地表の探検 ─────────────────────────
@@ -1691,7 +1811,11 @@ export class DiveScene {
     const sample = this.terrainSample;
     const strength = sample ? Math.min(1, this.shadowSunI * 1.3) * smooth(0.5, 6, sunElev) * (1 - smooth(0.02, 0.08, alt)) : 0;
     const show = strength > 0.02;
-    for (const sh of this.shadows) sh.visible = show;
+    const shown = (o: Mesh) => {
+      for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+      return true;
+    };
+    this.shadows.forEach((sh, i) => (sh.visible = show && shown(this.shadowSrc[i])));
     if (!show || !sample) return;
     const d = this.sunDir;
     // 足もとの地面の高さ（宇宙飛行士の腰が原点）
@@ -1901,6 +2025,21 @@ export class DiveScene {
       rows.map(([l, v, sub]) => `<div><dt>${ruby(l)}</dt><dd>${ruby(v)}${sub ? `<small>${ruby(sub)}</small>` : ''}</dd></div>`).join(''),
     );
     $('dv-guess').hidden = !st.guess || this.walking;
+    // 動画のような まんなかの数字（雲まで ○○ km・時速 ○○ km・ひとこと）
+    const showCount = !this.walking && !st.land && !st.done;
+    // 着陸したら 大きな文字は 上へ（宇宙飛行士に かさならない）
+    $('dv-big').classList.toggle('up', !showCount);
+    $('dv-count').hidden = !showCount;
+    if (showCount) {
+      setHtml($('dv-count-main'), ruby(countText(def, st.alt)));
+      setHtml($('dv-count-speed'), ruby(kmhText(st.speed)));
+      if (st.lineIndex !== this.lastLine) {
+        this.lastLine = st.lineIndex;
+        this.lineAge = 0;
+        setHtml($('dv-count-line'), st.lineIndex >= 0 ? ruby(def.keys[st.lineIndex].line ?? '') : '');
+      }
+      $('dv-count-line').classList.toggle('show', st.lineIndex >= 0 && this.lineAge < 9);
+    }
     $('dv-walk').hidden = !(def.terrain && st.land) || this.walking;
     if (this.walking) {
       $('dv-end').hidden = true;

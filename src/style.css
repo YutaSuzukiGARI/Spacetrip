@@ -1537,10 +1537,14 @@ rt {
 }
 
 /* 大きな光る数字 */
+.dv-big.up {
+  top: 30%;
+}
+
 .dv-big {
   position: absolute;
   left: 50%;
-  top: 38%;
+  top: 50%;
   translate: -50% -50%;
   font-size: clamp(40px, 9vw, 96px);
   font-weight: 900;
@@ -1584,6 +1588,65 @@ rt {
     opacity: 0;
     transform: scale(1.08);
   }
+}
+
+/* まんなか：動画のような 大きな数字（雲まで ○○ km・時速） */
+.dv-count {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  translate: -50% 0;
+  width: min(92%, 680px);
+  text-align: center;
+  color: #fff;
+  pointer-events: none;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.9),
+    0 0 20px rgba(0, 0, 0, 0.55);
+}
+
+.dv-count[hidden] {
+  display: none;
+}
+
+.dv-count rt {
+  font-size: 0.42em;
+}
+
+.dv-count-main {
+  font-size: clamp(24px, 4.2vw, 42px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.dv-count-speed {
+  font-size: clamp(15px, 2.2vw, 23px);
+  font-weight: 800;
+  color: #ffd84a;
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-count-line {
+  margin-top: 10px;
+  font-size: clamp(16px, 2.7vw, 28px);
+  font-weight: 800;
+  line-height: 1.7;
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity 0.7s,
+    translate 0.7s;
+}
+
+.dv-count-line.show {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.dv-view span {
+  font-size: 13px;
 }
 
 /* 下：字幕 */
@@ -3117,5 +3180,40 @@ body[data-mode='free'] #touch-pad {
   /* ブラックホール：右上の えらぶボタンと 題名が かさならないように */
   .explore[data-view='blackhole'] .ex-top {
     right: min(380px, 48%);
+  }
+}
+
+@media (max-width: 640px), (max-height: 500px) {
+  .dv-view span {
+    display: none;
+  }
+
+  .dv-count-line {
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dv-count {
+    top: max(26%, 188px);
+  }
+}
+
+@media (max-height: 500px) {
+  .dv-count {
+    top: 46px;
+    width: min(48%, 420px);
+  }
+
+  .dv-count-main {
+    font-size: 22px;
+  }
+
+  .dv-count-speed {
+    font-size: 14px;
+  }
+
+  .dv-count-line {
+    font-size: 15px;
   }
 }

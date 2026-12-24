@@ -7,6 +7,7 @@
  * - hang：パラシュートにぶら下がる
  * - stand：地面に立って両手を広げる
  * - fly：タイタンで つばさを はばたいて とぶ
+ * - pov：じぶんの目で 見るとき。足を下にして まっすぐ おちる（足と くつだけ 見える）
  */
 import {
   AdditiveBlending,
@@ -21,6 +22,7 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   MeshStandardMaterial,
   SphereGeometry,
   BoxGeometry,
@@ -46,7 +48,7 @@ interface Pose {
   knee: number;
 }
 
-export type AstroState = 'dive' | 'hang' | 'stand' | 'walk' | 'air' | 'fly';
+export type AstroState = 'dive' | 'hang' | 'stand' | 'walk' | 'air' | 'fly' | 'pov';
 
 const POSES: Record<AstroState, Pose> = {
   dive: { body: Math.PI / 2 - 0.12, shoulder: 1.75, shoulderFwd: 0.35, elbow: 0.75, hip: 0.32, hipFwd: -0.15, knee: 0.9 },
@@ -56,6 +58,8 @@ const POSES: Record<AstroState, Pose> = {
   air: { body: 0.05, shoulder: 2.3, shoulderFwd: 0.2, elbow: 0.3, hip: 0.12, hipFwd: 0.5, knee: 1.0 },
   // 体を前にたおし、腕を広げて つばさを ほぼ水平に
   fly: { body: 1.2, shoulder: 1.5, shoulderFwd: 0.1, elbow: 0.08, hip: 0.25, hipFwd: -0.25, knee: 0.25 },
+  // 足を下にして、すこし ひらいて おちる
+  pov: { body: 0, shoulder: 1.4, shoulderFwd: 0.2, elbow: 0.4, hip: 0.16, hipFwd: 0.38, knee: 0.12 },
 };
 
 function lerp(a: number, b: number, t: number): number {
@@ -73,6 +77,8 @@ export class Astronaut {
   /** タイタン用のつばさ（腕につける） */
   private wings: Mesh[] = [];
   private pose: Pose = { ...POSES.dive };
+  /** じぶんの目で 見るときに かくす 上半身（ヘルメット・胴体・うで） */
+  private upperBody: Object3D[] = [];
   private chuteOpen = 0;
   private jet = 0;
 
@@ -83,25 +89,31 @@ export class Astronaut {
     const visor = new MeshStandardMaterial({ color: new Color('#d8a640'), roughness: 0.12, metalness: 1, envMapIntensity: 1 });
     const light = new MeshBasicMaterial({ color: new Color('#7fd4ff') });
 
+    const sole = new MeshStandardMaterial({ color: new Color('#26272b'), roughness: 0.9, metalness: 0 });
+    const bootMat = new MeshStandardMaterial({ color: new Color('#6e727a'), roughness: 0.7, metalness: 0.1 });
     const mesh = (geo: BufferGeometry, mat: MeshStandardMaterial | MeshBasicMaterial, x = 0, y = 0, z = 0) => {
       const m = new Mesh(geo, mat);
       m.position.set(x * M, y * M, z * M);
       return m;
     };
+    const upper = (o: Object3D) => {
+      this.upperBody.push(o);
+      return o;
+    };
 
     // 胴体とバックパック（顔は +Z 向き、背中は -Z）
-    this.body.add(mesh(new CapsuleGeometry(0.21 * M, 0.42 * M, 6, 12), this.suit, 0, 0.32, 0));
-    this.body.add(mesh(new BoxGeometry(0.44 * M, 0.55 * M, 0.22 * M), this.suit, 0, 0.38, -0.25));
-    this.body.add(mesh(new BoxGeometry(0.46 * M, 0.08 * M, 0.24 * M), accent, 0, 0.6, -0.25));
-    this.body.add(mesh(new CylinderGeometry(0.235 * M, 0.235 * M, 0.06 * M, 16), accent, 0, 0.12, 0));
+    this.body.add(upper(mesh(new CapsuleGeometry(0.21 * M, 0.42 * M, 6, 12), this.suit, 0, 0.32, 0)));
+    this.body.add(upper(mesh(new BoxGeometry(0.44 * M, 0.55 * M, 0.22 * M), this.suit, 0, 0.38, -0.25)));
+    this.body.add(upper(mesh(new BoxGeometry(0.46 * M, 0.08 * M, 0.24 * M), accent, 0, 0.6, -0.25)));
+    this.body.add(upper(mesh(new CylinderGeometry(0.235 * M, 0.235 * M, 0.06 * M, 16), accent, 0, 0.12, 0)));
     // 胸のライト（アプリの色）
-    this.body.add(mesh(new SphereGeometry(0.035 * M, 10, 8), light, 0.09, 0.5, 0.2));
+    this.body.add(upper(mesh(new SphereGeometry(0.035 * M, 10, 8), light, 0.09, 0.5, 0.2)));
     // ヘルメットとバイザー
-    this.body.add(mesh(new SphereGeometry(0.2 * M, 20, 16), this.suit, 0, 0.84, 0));
+    this.body.add(upper(mesh(new SphereGeometry(0.2 * M, 20, 16), this.suit, 0, 0.84, 0)));
     const vis = new Mesh(new SphereGeometry(0.205 * M, 20, 14, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.38), visor);
     vis.position.set(0, 0.84 * M, 0);
     vis.rotation.y = Math.PI / 2;
-    this.body.add(vis);
+    this.body.add(upper(vis));
 
     const makeLimb = (side: number, top: [number, number, number], r1: number, l1: number, r2: number, l2: number, isLeg: boolean): Limb => {
       const upper = new Group();
@@ -113,7 +125,18 @@ export class Astronaut {
       lower.position.set(0, -(l1 + r1 * 1.1) * M, 0);
       lower.add(mesh(new CapsuleGeometry(r2 * M, l2 * M, 4, 10), this.suit, 0, -(l2 / 2 + r2 * 0.6), 0));
       lower.add(mesh(new CylinderGeometry(r2 * 1.12 * M, r2 * 1.12 * M, 0.05 * M, 12), accent, 0, -0.04, 0));
-      if (isLeg) lower.add(mesh(new BoxGeometry(0.15 * M, 0.11 * M, 0.27 * M), joint, 0, -(l2 + r2 + 0.05), 0.04));
+      if (isLeg) {
+        // まるい くつ
+        const boot = mesh(new CapsuleGeometry(0.064 * M, 0.14 * M, 4, 10), bootMat, 0, -(l2 + r2 + 0.04), 0.045);
+        boot.rotation.x = Math.PI / 2;
+        boot.scale.set(1.08, 1, 0.82);
+        lower.add(boot);
+        // くつぞこ（うすく、まるく）
+        const so = mesh(new CapsuleGeometry(0.06 * M, 0.15 * M, 3, 10), sole, 0, -(l2 + r2 + 0.075), 0.045);
+        so.rotation.x = Math.PI / 2;
+        so.scale.set(1.1, 1, 0.35);
+        lower.add(so);
+      }
       else lower.add(mesh(new SphereGeometry(r2 * 1.25 * M, 10, 8), joint, 0, -(l2 + r2 * 1.2), 0));
       upper.add(lower);
       this.body.add(upper);
@@ -124,6 +147,7 @@ export class Astronaut {
       makeLimb(-1, [0.27, 0.58, 0], 0.075, 0.26, 0.068, 0.24, false),
       makeLimb(1, [0.27, 0.58, 0], 0.075, 0.26, 0.068, 0.24, false),
     ];
+    for (const a of this.arms) this.upperBody.push(a.upper);
     this.legs = [
       makeLimb(-1, [0.12, 0.02, 0], 0.095, 0.36, 0.085, 0.34, true),
       makeLimb(1, [0.12, 0.02, 0], 0.095, 0.36, 0.085, 0.34, true),
@@ -212,6 +236,11 @@ export class Astronaut {
     return out;
   }
 
+  /** じぶんの目で 見る（上半身を かくして、足と くつだけに する） */
+  setFirstPerson(on: boolean): void {
+    for (const o of this.upperBody) o.visible = !on;
+  }
+
   /** つばさを つける・はずす */
   setWings(on: boolean): void {
     for (const w of this.wings) w.visible = on;
@@ -240,7 +269,7 @@ export class Astronaut {
     const k = 1 - Math.exp(-dt * 2.5);
     for (const key of Object.keys(target) as Array<keyof Pose>) this.pose[key] = lerp(this.pose[key], target[key], k);
     const p = this.pose;
-    const flutter = wind * (state === 'dive' ? 1 : 0.35);
+    const flutter = wind * (state === 'dive' ? 1 : state === 'pov' ? 0.55 : 0.35);
     const w = (f: number, ph: number) => Math.sin(t * f + ph) * flutter;
 
     this.body.rotation.set(p.body + w(2.3, 0) * 0.05, w(1.1, 1) * 0.08, w(1.7, 2) * 0.06);

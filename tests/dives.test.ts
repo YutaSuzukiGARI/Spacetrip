@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getBody } from '../src/data/bodies';
-import { altitudeText, elapsedText, jpNum, pressureText, speedText, temperatureText } from '../src/explore/dive';
-import { DIVES, atmosphereAt, diveStateAt, envAt, plasmaAt } from '../src/explore/dives';
+import { altitudeText, countText, elapsedText, jpNum, kmhText, pressureText, speedText, temperatureText } from '../src/explore/dive';
+import { DIVES, atmosphereAt, diveStateAt, envAt, plasmaAt, povLook } from '../src/explore/dives';
+import { isVolumetric } from '../src/explore/cloudVolume';
+import { plutoCellEdge } from '../src/explore/terrain';
 import { TEXTURE_KEYS } from '../src/scene/textureRecipes';
 import { NASA_TEXTURES } from '../src/scene/textures';
 
@@ -156,5 +158,72 @@ describe('地表の重力', () => {
       expect(DIVES[id].terrain).toBeTruthy();
       expect(DIVES[id].keys.some((k) => k.land)).toBe(true);
     }
+  });
+});
+
+describe('動画のような 大きな数字', () => {
+  it('雲まで・雲の下・地面まで', () => {
+    expect(countText(DIVES.jupiter, 6000)).toBe('{雲|くも}まで 6,000 km');
+    expect(countText(DIVES.jupiter, 0.225)).toBe('{雲|くも}まで 225 m');
+    expect(countText(DIVES.jupiter, -39)).toBe('{雲|くも}の {下|した} 39 km');
+    expect(countText(DIVES.venus, 62.5)).toBe('{地面|じめん}まで 62 km');
+    expect(countText(DIVES.jupiter, 120_000)).toContain('万');
+  });
+  it('時速（km/h）', () => {
+    expect(kmhText(47)).toBe('{時速|じそく} 17{万|まん} km');
+    expect(kmhText(0.75)).toBe('{時速|じそく} 2,700 km');
+  });
+  it('ひとこと（line）は 短く、ふりがなの 書きかたが 正しい', () => {
+    for (const def of Object.values(DIVES)) {
+      for (const k of def.keys) {
+        if (!k.line) continue;
+        const plain = k.line.replace(/\{([^|}]+)\|[^}]+\}/g, '$1');
+        expect(plain.length).toBeLessThanOrEqual(26);
+        expect(k.line).not.toMatch(/\{[^|}]*\}/);
+      }
+    }
+  });
+});
+
+describe('じぶんの目で 見る角度', () => {
+  it('宇宙では 足もとを 見下ろし、雲の すぐ上では 地平線の ほうを 見る', () => {
+    expect(povLook(DIVES.jupiter, 100_000)).toBeGreaterThan(70);
+    expect(povLook(DIVES.jupiter, 100)).toBeCloseTo(64, 0);
+    expect(povLook(DIVES.jupiter, 2)).toBeLessThan(45);
+    for (const def of Object.values(DIVES)) {
+      for (const alt of [100_000, 500, 20, 1, 0.001]) {
+        const l = povLook(def, alt);
+        expect(l).toBeGreaterThanOrEqual(30);
+        expect(l).toBeLessThanOrEqual(90);
+      }
+    }
+  });
+});
+
+describe('立体の雲', () => {
+  it('熱で光るガスと ぶあつい もやは 立体の雲に しない', () => {
+    expect(isVolumetric(DIVES.jupiter.clouds[0])).toBe(true);
+    expect(DIVES.jupiter.clouds.filter((c) => c.hot).every((c) => !isVolumetric(c))).toBe(true);
+    expect(isVolumetric(DIVES.titan.clouds[0])).toBe(false);
+  });
+  it('雲の星（cloud）の いちばん上の 雲は、星の表面（高さ 0）より 上から はじまる', () => {
+    for (const def of Object.values(DIVES)) {
+      if (def.datum !== 'cloud') continue;
+      const top = Math.max(...def.clouds.filter(isVolumetric).map((c) => c.top));
+      expect(top).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('冥王星', () => {
+  it('パラシュートを つかわず、ロケットで おりる', () => {
+    const def = DIVES.pluto;
+    expect(def.keys.some((k) => k.chute)).toBe(false);
+    expect(def.keys.some((k) => k.jet)).toBe(true);
+    expect(def.gravity).toBeCloseTo(0.62, 2);
+    expect(atmosphereAt(def, 0).celsius).toBe(-230);
+  });
+  it('着陸地点は セルの まんなか（みぞの 上では ない）', () => {
+    expect(plutoCellEdge(0, 0)).toBeGreaterThan(3);
   });
 });

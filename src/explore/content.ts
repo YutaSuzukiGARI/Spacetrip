@@ -4,7 +4,7 @@
  * 中身（層）の半径は、いまの科学で考えられているおおよその値。
  */
 
-export type SceneKind = 'sun' | 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune' | 'titan' | 'ryugu';
+export type SceneKind = 'sun' | 'mars' | 'venus' | 'jupiter' | 'saturn' | 'rings' | 'moon' | 'earth' | 'mercury' | 'uranus' | 'neptune' | 'titan' | 'ryugu' | 'pluto';
 export type ExploreMode = 'visit' | 'rings' | 'inside' | 'life';
 
 export interface Step {
@@ -188,7 +188,26 @@ const RYUGU: Visit = {
   steps: [],
 };
 
+const PLUTO: Visit = {
+  scene: 'pluto',
+  title: '{冥王星|めいおうせい}の ハートに おりよう',
+  facts: [],
+  dive: true,
+  steps: [],
+};
+
 export const EXPERIENCES: Readonly<Record<string, Experience>> = {
+  pluto: {
+    visit: PLUTO,
+    inside: {
+      caption: '{冥王星|めいおうせい}は {岩|いわ}と {氷|こおり}で できた {小|ちい}さな {星|ほし}。こおりの {下|した}に {海|うみ}が かくれているかもしれない。',
+      layers: [
+        { name: '{氷|こおり}の {地殻|ちかく}', note: '{水|みず}の {氷|こおり}が、{岩|いわ}のように かたく こおっている', color: '#e6ddd2', outer: 1 },
+        { name: '{海|うみ}？', note: '{水|みず}の {海|うみ}が あるかもしれない（まだ たしかめられていない）', color: '#3e6eb0', outer: 0.8 },
+        { name: '{岩|いわ}の コア', note: '{星|ほし}の まんなかの、{岩|いわ}の かたまり', color: '#8a6a50', outer: 0.72 },
+      ],
+    },
+  },
   titan: {
     visit: TITAN,
   },
